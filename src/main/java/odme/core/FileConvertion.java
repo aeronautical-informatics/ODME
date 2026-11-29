@@ -592,6 +592,10 @@ public class FileConvertion {
                             f0.println(line);
                             f0.println(variableName + "Con");
                         } 
+                        else if (!line.startsWith("</")) {
+                            f0.println(line);
+                            f0.println(variableName + "Con");
+                        }
                         else {
                             f0.println(line);
                         }
