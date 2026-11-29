@@ -508,8 +508,14 @@ public class ODMEEditor extends JPanel {
                     JtreeToGraphConvert
                             .rootToEndNodeVariable(); // have to try using saving keys in a list like i did in
                     JtreeToGraphModify.modifyXmlOutputFixForSameNameNode();
-                    fileConversion.xmlToXSDConversion();
-                    fileConversion.placeAssertInRightPosition();
+                    try {
+                        fileConversion.xmlToXSDConversion();
+                        fileConversion.placeAssertInRightPosition();
+                    } catch (IllegalStateException e) {
+                        JOptionPane.showMessageDialog(Main.frame,
+                                "Schema could not be generated: " + e.getMessage(), "Schema", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
                     XmlUtils.showViewer(fileLocation, EditorContext.getInstance().getProjName(), "xsdfromxml.xsd", XmlUtils.schemaview);
                 } 
                 else if (tabbedPane.getSelectedIndex() == 2) {

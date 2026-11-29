@@ -41,7 +41,7 @@ class SchemaAssertionRelocationTest {
             </xs:attribute>
             </xs:complexType>
             </xs:element>
-            <xs:assert test="@sun &gt;= 0"/>
+            <xs:assert test="@sun &gt;= 0 and @limit &lt; 10"/>
             </xs:sequence>
             <xs:attribute name="limit" type="double" default="2"/>
             <xs:attribute name="name" use="optional"/>
@@ -81,6 +81,8 @@ class SchemaAssertionRelocationTest {
             var before = parse(file);
             List<String> attributes = attributeNames(before);
             List<String> tests = assertionTests(before);
+            assertEquals(List.of("@sun > 5 && @limit < 3", "@sun >= 0 and @limit < 10",
+                    "@missiles + @bombs <= 8"), tests);
             new FileConvertion().placeAssertInRightPosition();
             var after = parse(file);
             assertEquals(attributes, attributeNames(after));
@@ -97,10 +99,41 @@ class SchemaAssertionRelocationTest {
                 }
             }
             assertFalse(Files.readString(file).contains("><"), "Keep separate tags on separate lines for legacy readers");
+            assertTrue(Files.readAllLines(file).stream().noneMatch(String::isBlank));
+            assertTrue(Files.readString(file).contains("\n  <xs:element"), "Use two spaces per nesting level");
             assertEquals(tests, assertionTests(parse(file.resolveSibling("Root.xsd"))));
             new FileConvertion().placeAssertInRightPosition();
             assertEquals(attributes, attributeNames(parse(file)));
             assertEquals(tests, assertionTests(parse(file)));
+            assertTrue(Files.readAllLines(file).stream().noneMatch(String::isBlank));
+        });
+    }
+
+    @Test
+    void removesOnlyBlankTextWhilePreservingCommentsAndNonBlankText() throws Exception {
+        String annotated = SCHEMA.replace("<xs:complexType>", """
+                <xs:complexType>
+
+                <!-- keep this comment -->
+                <xs:annotation>
+
+                <xs:documentation>  Keep this text and its spaces.  </xs:documentation>
+                </xs:annotation>
+                """);
+        withSchema(annotated, file -> {
+            var before = parse(file);
+            var attributes = attributeNames(before);
+            new FileConvertion().placeAssertInRightPosition();
+            var after = parse(file);
+            assertEquals(attributes, attributeNames(after));
+            var documentation = after.getElementsByTagName("xs:documentation");
+            assertTrue(documentation.getLength() > 0);
+            for (int index = 0; index < documentation.getLength(); index++) {
+                assertEquals("  Keep this text and its spaces.  ", documentation.item(index).getTextContent());
+            }
+            String output = Files.readString(file);
+            assertTrue(output.contains("<!-- keep this comment -->"));
+            assertTrue(output.lines().noneMatch(String::isBlank));
         });
     }
 
