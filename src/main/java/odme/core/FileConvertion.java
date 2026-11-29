@@ -543,14 +543,27 @@ public class FileConvertion {
             }
             var transformer = TransformerFactory.newInstance().newTransformer();
             transformer.setOutputProperty(OutputKeys.INDENT, "yes");
-            transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "0");
+            transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2");
             transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
+            removeBlankTextNodes(document);
             transformer.transform(new DOMSource(document), new StreamResult(staging.toFile()));
         } catch (ParserConfigurationException | SAXException | IOException | TransformerException error) {
             throw new IllegalStateException("Unable to relocate schema assertions: " + error.getMessage(), error);
         }
         copyChangedXSDtoOldOne();
         copyxsdfromxmlToRootNodeNameXSD();
+    }
+
+    private void removeBlankTextNodes(Node parent) {
+        for (Node child = parent.getFirstChild(); child != null;) {
+            Node next = child.getNextSibling();
+            if (child.getNodeType() == Node.TEXT_NODE && child.getTextContent().isBlank()) {
+                parent.removeChild(child);
+            } else {
+                removeBlankTextNodes(child);
+            }
+            child = next;
+        }
     }
 
     public void constraintAdditionToNode(TreePath key, String variableName) {
