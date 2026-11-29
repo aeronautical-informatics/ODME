@@ -12,6 +12,21 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.Scanner;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.SAXException;
 
 /**
  * <h1>FileConvertion</h1>
@@ -496,54 +511,45 @@ public class FileConvertion {
     }
 
     public void placeAssertInRightPosition() {
-        PrintWriter f0 = null;
-
+        Path directory = Path.of(EditorContext.getInstance().getWorkingDir());
+        Path source = directory.resolve("xsdfromxml.xsd");
+        Path staging = directory.resolve("outputgraphxmlforxsdvar.xml");
         try {
-            f0 = new PrintWriter(new FileWriter(
-                    EditorContext.getInstance().getFileLocation() + "/" + EditorContext.getInstance().getProjName() + "/outputgraphxmlforxsdvar.xml"));
-
-        } 
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        Scanner in = null;
-        try {
-            in = new Scanner(new File(EditorContext.getInstance().getFileLocation() + "/" + EditorContext.getInstance().getProjName() + "/xsdfromxml.xsd"));
-        } catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        boolean finishChaningLinePosition = false;
-        boolean deleteExtraAtrributeLineBelowAssert = false;
-
-        while (in.hasNext()) {
-            String line = in.nextLine();
-            if (line.startsWith("<xs:assert") && !finishChaningLinePosition) {
-
-                f0.println("<xs:attribute name=\"name\" use=\"optional\"/> ");
-                f0.println(line);
-                finishChaningLinePosition = true;
-
-            } 
-            else if (line.startsWith("<xs:attribute") && !deleteExtraAtrributeLineBelowAssert
-                       && finishChaningLinePosition) {
-                deleteExtraAtrributeLineBelowAssert = true;
-            } 
-            else {
-                f0.println(line);
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            var document = factory.newDocumentBuilder().parse(source.toFile());
+            var nodes = document.getElementsByTagNameNS(XMLConstants.W3C_XML_SCHEMA_NS_URI, "assert");
+            if (nodes.getLength() == 0) {
+                Files.copy(source, staging, StandardCopyOption.REPLACE_EXISTING);
+                copyxsdfromxmlToRootNodeNameXSD();
+                return;
             }
+            // Snapshot the live NodeList before moving nodes changes document order.
+            var assertions = new ArrayList<Element>();
+            for (int index = 0; index < nodes.getLength(); index++) {
+                assertions.add((Element) nodes.item(index));
+            }
+            for (Element assertion : assertions) {
+                Node owner = assertion.getParentNode();
+                while (owner != null && !(owner instanceof Element element
+                        && XMLConstants.W3C_XML_SCHEMA_NS_URI.equals(element.getNamespaceURI())
+                        && "complexType".equals(element.getLocalName()))) {
+                    owner = owner.getParentNode();
+                }
+                if (owner == null) {
+                    throw new IllegalStateException("Schema assertion has no owning xs:complexType.");
+                }
+                owner.appendChild(assertion);
+            }
+            var transformer = TransformerFactory.newInstance().newTransformer();
+            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+            transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "0");
+            transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
+            transformer.transform(new DOMSource(document), new StreamResult(staging.toFile()));
+        } catch (ParserConfigurationException | SAXException | IOException | TransformerException error) {
+            throw new IllegalStateException("Unable to relocate schema assertions: " + error.getMessage(), error);
         }
-
-        in.close();
-        f0.close();
-
-        copyChangedXSDtoOldOne(); // copy this output to existing one
-        ///////////////////////////////////////////////////////
+        copyChangedXSDtoOldOne();
         copyxsdfromxmlToRootNodeNameXSD();
     }
 
