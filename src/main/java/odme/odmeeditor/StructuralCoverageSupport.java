@@ -32,6 +32,8 @@ import java.util.regex.Pattern;
 
 final class StructuralCoverageSupport {
 
+    private static final int MAX_UNIFORM_BINS = 10_000;
+
     private static final Pattern CUSTOM_BIN_PATTERN =
             Pattern.compile("^\\s*([-+]?\\d*\\.?\\d+)\\s*-\\s*([-+]?\\d*\\.?\\d+)\\s*$");
     private static final String AUTO_GENERATED_REMARKS_PREFIX =
@@ -137,12 +139,13 @@ final class StructuralCoverageSupport {
             List<String> coveredLabels = new ArrayList<>();
             List<String> uncoveredLabels = new ArrayList<>();
             for (CoverageBin bin : bins) {
+                String label = bin.label("int".equals(definition.type()));
                 boolean covered = bin.matchesAny(matchingValues);
                 if (covered) {
-                    coveredLabels.add(bin.label());
+                    coveredLabels.add(label);
                     coveredBins++;
                 } else {
-                    uncoveredLabels.add(bin.label());
+                    uncoveredLabels.add(label);
                 }
                 totalBins++;
             }
@@ -308,7 +311,7 @@ final class StructuralCoverageSupport {
             List<String> labels = new ArrayList<>();
             for (int i = 0; i < bins.size(); i++) {
                 if (counts[i] == 0) {
-                    labels.add(bins.get(i).label());
+                    labels.add(bins.get(i).label("int".equals(definition.type())));
                 }
             }
             return String.join("; ", labels);
@@ -523,7 +526,7 @@ final class StructuralCoverageSupport {
 
     private static List<CoverageBin> buildBins(ParameterDefinition definition, ParameterSelectionRow row) {
         if (row != null && row.customBins() != null && !row.customBins().trim().isEmpty()) {
-            return parseCustomBins(definition.variableName(), row.customBins());
+            return parseCustomBins(definition.variableName(), row.customBins(), "int".equals(definition.type()));
         }
 
         String rawBinSize = row == null ? "" : row.binSize();
@@ -540,6 +543,27 @@ final class StructuralCoverageSupport {
             throw new IllegalArgumentException("Bin size must be positive for " + definition.variableName());
         }
 
+        if ("int".equals(definition.type())) {
+            if (!isWholeNumber(binSize)) {
+                throw new IllegalArgumentException("Bin size must be a positive whole number for " + definition.variableName());
+            }
+            double lo = Math.ceil(definition.min());
+            double hi = Math.floor(definition.max());
+            if (hi < lo) {
+                throw new IllegalArgumentException("No integers in range for " + definition.variableName());
+            }
+            double required = Math.ceil((hi - lo + 1) / binSize);
+            if (!Double.isFinite(required) || required > MAX_UNIFORM_BINS) {
+                throw tooManyBins();
+            }
+            int count = (int) required;
+            List<CoverageBin> bins = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                double lower = lo + i * binSize;
+                bins.add(new CoverageBin(lower, Math.min(lower + binSize - 1, hi), true));
+            }
+            return bins;
+        }
         return buildUniformBins(definition.min(), definition.max(), binSize);
     }
 
@@ -558,9 +582,8 @@ final class StructuralCoverageSupport {
         double ratio = (max - min) / binSize;
         double tolerance = Math.max(1e-9, 1e-9 * ratio);
         double roundedCount = Math.ceil(ratio - tolerance);
-        int maxBins = 10000;
-        if (ratio == Double.POSITIVE_INFINITY || roundedCount > maxBins) {
-            throw new IllegalArgumentException("Uniform coverage bins exceed the limit of " + maxBins + ".");
+        if (ratio == Double.POSITIVE_INFINITY || roundedCount > MAX_UNIFORM_BINS) {
+            throw tooManyBins();
         }
 
         int binCount = Math.max(1, (int) roundedCount);
@@ -575,7 +598,15 @@ final class StructuralCoverageSupport {
         return bins;
     }
 
-    private static List<CoverageBin> parseCustomBins(String variableName, String rawCustomBins) {
+    private static IllegalArgumentException tooManyBins() {
+        return new IllegalArgumentException("Uniform coverage bins exceed the limit of " + MAX_UNIFORM_BINS + ".");
+    }
+
+    private static boolean isWholeNumber(double value) {
+        return Double.isFinite(value) && value == Math.rint(value);
+    }
+
+    private static List<CoverageBin> parseCustomBins(String variableName, String rawCustomBins, boolean integer) {
         List<CoverageBin> bins = new ArrayList<>();
         String[] tokens = rawCustomBins.split("[;\\n\\r]+");
         for (String token : tokens) {
@@ -587,7 +618,7 @@ final class StructuralCoverageSupport {
             Matcher matcher = CUSTOM_BIN_PATTERN.matcher(trimmed);
             if (!matcher.matches()) {
                 throw new IllegalArgumentException(
-                        "Invalid custom bin for " + variableName + ": '" + trimmed + "'. Use format 0-2;2-8;8-10");
+                        "Invalid custom bin for " + variableName + ": '" + trimmed + "'. Use format 0-2;3-5");
             }
 
             double lower = Double.parseDouble(matcher.group(1));
@@ -596,7 +627,10 @@ final class StructuralCoverageSupport {
                 throw new IllegalArgumentException(
                         "Custom bin upper bound must be >= lower bound for " + variableName + ": '" + trimmed + "'");
             }
-            bins.add(new CoverageBin(lower, upper, false));
+            if (integer && (!isWholeNumber(lower) || !isWholeNumber(upper))) {
+                throw new IllegalArgumentException("Custom bin edges must be whole numbers for " + variableName);
+            }
+            bins.add(new CoverageBin(lower, upper, integer));
         }
 
         if (bins.isEmpty()) {
@@ -607,11 +641,11 @@ final class StructuralCoverageSupport {
         for (int i = 1; i < bins.size(); i++) {
             CoverageBin previous = bins.get(i - 1);
             CoverageBin current = bins.get(i);
-            // At this point only degenerate bins are closed, and they cannot share an edge.
+            // Integer ranges and singleton bins include their upper edge.
             if (current.lower() < previous.upper()
                     || (current.lower() == previous.upper() && (previous.upperClosed() || current.upperClosed()))) {
                 throw new IllegalArgumentException(
-                        "Overlapping custom bins for " + variableName + ": " + previous.label() + " and " + current.label());
+                        "Overlapping custom bins for " + variableName + ": " + previous.label(integer) + " and " + current.label(integer));
             }
         }
 
@@ -628,7 +662,8 @@ final class StructuralCoverageSupport {
             return 1.0;
         }
         if ("int".equals(definition.type())) {
-            return Math.max(1.0, Math.ceil(range / 5.0));
+            double values = Math.floor(definition.max()) - Math.ceil(definition.min()) + 1;
+            return values <= 10 ? 1 : Math.ceil(values / 5);
         }
         return range / 5.0;
     }
@@ -790,6 +825,10 @@ final class StructuralCoverageSupport {
     record CoverageBin(double lower, double upper, boolean upperClosed) {
         CoverageBin {
             upperClosed = upperClosed || lower == upper;
+        }
+
+        String label(boolean integer) {
+            return integer && lower == upper ? "[" + formatNumber(lower) + "]" : label();
         }
 
         String label() {

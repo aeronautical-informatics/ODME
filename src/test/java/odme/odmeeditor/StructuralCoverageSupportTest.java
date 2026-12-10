@@ -159,12 +159,13 @@ class StructuralCoverageSupportTest {
 
     @Test
     void analyze_countsIntegerSamplesInOneBinEach(@TempDir Path directory) throws IOException {
-        CoverageReport report = analyzeParameter(directory, "", 1, 2);
+        CoverageReport report = StructuralCoverageSupport.analyze(
+                writeIntegerScenarios(directory, 1, 2), integerSelection("1", ""));
 
-        assertEquals(10, report.totalParameterBins());
+        assertEquals(11, report.totalParameterBins());
         assertEquals(2, report.coveredParameterBins());
         assertEquals(2, report.parameterResults().get(0).coveredBins());
-        assertEquals("[1 - 2); [2 - 3)", report.parameterResults().get(0).coveredBinLabels());
+        assertEquals("[1]; [2]", report.parameterResults().get(0).coveredBinLabels());
     }
 
     @ParameterizedTest
@@ -205,7 +206,7 @@ class StructuralCoverageSupportTest {
 
         assertEquals(report.parameterResults().get(0).totalBins(), row.bins().size());
         assertEquals(report.parameterResults().get(0).coveredBins(), row.coveredBins());
-        assertArrayEquals(new int[]{0, 1, 2, 0, 0, 0, 0, 1, 0, 0}, row.counts());
+        assertArrayEquals(new int[]{0, 1, 2, 0, 0, 0, 0, 1, 0, 0, 0}, row.counts());
         assertEquals(4, row.sampleCount());
     }
 
@@ -252,11 +253,87 @@ class StructuralCoverageSupportTest {
                 StructuralCoverageSupport.analyzeBinCoverageMaps(context, selections);
 
         assertEquals(2, rows.size());
-        assertEquals(customBins.isEmpty() ? 14 : 13, report.totalParameterBins());
+        assertEquals(customBins.isEmpty() ? 15 : 14, report.totalParameterBins());
         assertEquals(customBins.isEmpty() ? 6 : 5, report.coveredParameterBins());
         assertEquals(report.totalParameterBins(), rows.stream().mapToInt(row -> row.bins().size()).sum());
         assertEquals(report.coveredParameterBins(), rows.stream()
                 .mapToInt(StructuralCoverageSupport.BinMapRow::coveredBins).sum());
+    }
+
+    private static List<ParameterSelectionRow> integerSelection(String size, String custom) {
+        return List.of(new ParameterSelectionRow("count", "Root", "count", "int", 0, 10, size, custom));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,6,1,7,6,6", "80,171,19,5,156,171", "3,5,1,3,5,5", "4,4,1,1,4,4",
+            "-2.4,1.8,1,4,1,1", "0,10,3,4,9,10", "0,9,1,10,9,9"})
+    void integerDefaults(double min, double max, String size, int count, int lastLower, int lastUpper,
+                         @TempDir Path directory) {
+        var definition = new ParameterDefinition("count", "Root", "count", "int", min, max, Set.of("Root"));
+        var context = new CoverageContext("Demo", directory, List.of(definition), List.of(), List.of());
+        var selections = StructuralCoverageSupport.defaultSelectionRows(context);
+        assertEquals(size, selections.get(0).binSize());
+        var bins = StructuralCoverageSupport.analyzeBinCoverageMaps(context, selections).get(0).bins();
+        assertEquals(count, bins.size());
+        assertEquals(Math.ceil(min), bins.get(0).lower());
+        assertEquals(new CoverageBin(lastLower, lastUpper, true), bins.get(count - 1));
+    }
+
+    @Test
+    void integerCustomRangesIncludeBothEnds(@TempDir Path directory) throws IOException {
+        var context = writeIntegerScenarios(directory, 2, 3, 5);
+        var row = StructuralCoverageSupport.analyzeBinCoverageMaps(context, integerSelection("", "0-2;3-5")).get(0);
+        assertArrayEquals(new int[]{1, 2}, row.counts());
+        for (String custom : List.of("0-2;2-4", "0.5-2", "0-2.5")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> StructuralCoverageSupport.analyze(context, integerSelection("", custom)));
+        }
+        for (String size : List.of("1.5", "0", "-1", "NaN", "Infinity")) {
+            var error = assertThrows(IllegalArgumentException.class,
+                    () -> StructuralCoverageSupport.analyze(context, integerSelection(size, "")));
+            assertTrue(error.getMessage().contains("count"));
+        }
+    }
+
+    @Test
+    void integerLimitCountsTheMaximum(@TempDir Path directory) {
+        var definition = new ParameterDefinition("count", "Root", "count", "int", 0, 10000, Set.of("Root"));
+        var context = new CoverageContext("Demo", directory, List.of(definition), List.of(), List.of());
+        assertThrows(IllegalArgumentException.class,
+                () -> StructuralCoverageSupport.analyze(context, integerSelection("1", "")));
+    }
+
+    @Test
+    void binCoverageMap_samplingNineLeavesTenRed(@TempDir Path directory) throws IOException {
+        var context = writeIntegerScenarios(directory, 9);
+        var selections = integerSelection("1", "");
+        var report = StructuralCoverageSupport.analyze(context, selections);
+        var rows = StructuralCoverageSupport.analyzeBinCoverageMaps(context, selections);
+        assertEquals(11, report.totalParameterBins());
+        assertEquals(1, report.coveredParameterBins());
+        assertEquals("[9]", report.parameterResults().get(0).coveredBinLabels());
+        assertEquals(report.coveredParameterBins(), rows.stream().mapToInt(row -> row.coveredBins()).sum());
+        assertTrue(rows.get(0).emptyBinLabels().contains("[10]"));
+        BufferedImage image = paintBinMap(rows.get(0));
+        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(954, 20));
+        assertEquals(CoverageMapOverviewPanel.EMPTY.getRGB(), image.getRGB(1054, 20));
+    }
+
+    @Test
+    void binCoverageMap_threeIntegerUnitsFadeAcrossTheBin(@TempDir Path directory) throws IOException {
+        var context = writeIntegerScenarios(directory, 2, 9);
+        var selections = integerSelection("3", "");
+        var row = StructuralCoverageSupport.analyzeBinCoverageMaps(context, selections).get(0);
+        assertEquals(List.of(new CoverageBin(0, 2, true), new CoverageBin(3, 5, true),
+                new CoverageBin(6, 8, true), new CoverageBin(9, 10, true)), row.bins());
+        assertArrayEquals(new int[]{1, 0, 0, 1}, row.counts());
+        var report = StructuralCoverageSupport.analyze(context, selections);
+        assertEquals("[0 - 2]; [9 - 10]", report.parameterResults().get(0).coveredBinLabels());
+        BufferedImage image = paintBinMap(row);
+        assertEquals(CoverageMapOverviewPanel.FAR.getRGB(), image.getRGB(54, 20));
+        assertNotEquals(image.getRGB(54, 20), image.getRGB(154, 20));
+        assertNotEquals(image.getRGB(154, 20), image.getRGB(254, 20));
+        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(254, 20));
     }
 
     @Test
@@ -267,7 +344,7 @@ class StructuralCoverageSupportTest {
                 StructuralCoverageSupport.analyzeBinCoverageMaps(context, List.of(selection)).get(0);
 
         assertEquals(2, row.coveredBins());
-        assertArrayEquals(new int[]{0, 1, 1, 0, 0, 0, 0, 0, 0, 0}, row.counts());
+        assertArrayEquals(new int[]{0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0}, row.counts());
         BufferedImage image = paintBinMap(row);
         for (int value = 0; value <= 10; value++) {
             Color expected = value == 1 || value == 2
@@ -348,7 +425,7 @@ class StructuralCoverageSupportTest {
             String scenarioName = "Scenario" + i;
             Path scenarioDirectory = Files.createDirectories(directory.resolve(scenarioName));
             ArrayListMultimap<TreePath, String> variables = ArrayListMultimap.create();
-            variables.put(new TreePath("Root"), "count,int," + samples[i]);
+            variables.put(new TreePath("Root"), "count,double," + samples[i]);
             try (ObjectOutputStream output = new ObjectOutputStream(
                     Files.newOutputStream(scenarioDirectory.resolve("Demo.ssdvar")))) {
                 output.writeObject(variables);
@@ -356,9 +433,9 @@ class StructuralCoverageSupportTest {
             scenarios.add(new ScenarioReference(scenarioName, selectedStructuralKeys));
         }
 
-        ParameterDefinition definition = new ParameterDefinition("count", "Root", "count", "int", 0, 10, Set.of("Root"));
+        ParameterDefinition definition = new ParameterDefinition("count", "Root", "count", "double", 0, 10, Set.of("Root"));
         CoverageContext context = new CoverageContext("Demo", directory, List.of(definition), options, scenarios);
-        ParameterSelectionRow selection = new ParameterSelectionRow("count", "Root", "count", "int", 0, 10, "1", customBins);
+        ParameterSelectionRow selection = new ParameterSelectionRow("count", "Root", "count", "double", 0, 10, "1", customBins);
         return StructuralCoverageSupport.analyze(context, List.of(selection));
     }
 
