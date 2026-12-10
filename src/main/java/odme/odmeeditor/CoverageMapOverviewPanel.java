@@ -131,7 +131,7 @@ final class CoverageMapOverviewPanel extends JPanel {
             double distance = Math.abs((integer ? Math.floor(x) : x) - value);
             nearest = Math.min(nearest, distance);
         }
-        double halfWidth = (bin.upper() - bin.lower()) / 2.0;
+        double halfWidth = (bin.upper() - bin.lower() + (integer ? 1 : 0)) / 2.0;
         double f = halfWidth <= 0 ? 0.0 : Math.min(1.0, nearest / halfWidth);
         return new Color(
                 (int) Math.round(AT_SAMPLE.getRed() + f * (FAR.getRed() - AT_SAMPLE.getRed())),

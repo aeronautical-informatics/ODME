@@ -44,7 +44,8 @@ final class StructuralCoverageDialog extends JDialog {
         JTextArea instructions = new JTextArea(
                 "The table below shows numeric ODD parameters with variable ranges. "
                         + "\"Bin Size\" creates uniform bins across the ODD range. "
-                        + "\"Custom Bins\" overrides Bin Size for that row and accepts values such as 0-2;2-8;8-10.");
+                        + "\"Custom Bins\" overrides Bin Size. For integers, size counts whole values and both endpoints "
+                        + "are included (0-2;3-5). Other ranges exclude the upper edge except in the last bin (0-2;2-5).");
         instructions.setEditable(false);
         instructions.setOpaque(false);
         instructions.setLineWrap(true);
