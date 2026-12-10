@@ -438,6 +438,23 @@ public class ScenarioList extends JPanel {
             message.append('\n').append("Seed: ").append(result.seed());
         }
 
+        if (!result.droppedConstraints().isEmpty()) {
+            long constraints = result.droppedConstraints().stream()
+                    .map(AutomaticScenarioGeneration.DroppedConstraint::constraint).distinct().count();
+            long combinations = result.droppedConstraints().stream()
+                    .map(AutomaticScenarioGeneration.DroppedConstraint::combination).distinct().count();
+            message.append("\n\n").append(constraints).append(" constraint(s) skipped in ")
+                    .append(combinations).append(" combination(s) because they refer to variables pruned there:\n");
+            List<String> details = result.droppedConstraints().stream()
+                    .map(report -> report.constraint() + " — missing " + report.missingReferences().stream()
+                            .map(reference -> "@" + reference).collect(java.util.stream.Collectors.joining(", ")))
+                    .distinct().toList();
+            details.stream().limit(10).forEach(detail -> message.append(detail).append('\n'));
+            if (details.size() > 10) {
+                message.append("…and ").append(details.size() - 10).append(" more\n");
+            }
+        }
+
         if (!result.createdScenarioNames().isEmpty()) {
             message.append('\n').append('\n').append("First generated scenarios:\n");
             int previewCount = Math.min(result.createdScenarioNames().size(), 10);

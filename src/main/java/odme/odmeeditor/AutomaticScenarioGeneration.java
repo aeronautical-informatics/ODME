@@ -129,6 +129,8 @@ public final class AutomaticScenarioGeneration {
                             + " scenario models. Reduce the samples per combination or refine the domain model.");
         }
 
+        validateDomainConstraintReferences(projectModel);
+
         String prefix = sanitizePrefix(requestedPrefix);
         JSONArray scenarioCatalog = loadScenarioCatalog(projectModel.projectDirectory);
         Set<String> existingScenarioNames = loadScenarioNames(scenarioCatalog);
@@ -137,6 +139,7 @@ public final class AutomaticScenarioGeneration {
         CurrentModelScenarioBuilder samplingBuilder = new CurrentModelScenarioBuilder();
 
         List<String> createdScenarioNames = new ArrayList<>();
+        List<DroppedConstraint> droppedConstraints = new ArrayList<>();
         int[] createdCounter = {0};
 
         forEachCombination(projectModel.root, new ArrayList<>(), new LinkedHashMap<>(), selectedChildren -> {
@@ -145,6 +148,9 @@ public final class AutomaticScenarioGeneration {
                     selectedChildren
             );
             DefaultMutableTreeNode prunedRoot = pruneTree(projectModel.root, null, new ArrayList<>(), generationContext);
+            String combination = buildRemarks(preview.specializations(), selectedChildren);
+            List<DroppedConstraint> dropped = dropPrunedConstraints(generationContext, samplingBuilder, combination);
+            droppedConstraints.addAll(dropped);
             CurrentModelScenarioBuilder.SamplingModel samplingModel =
                     samplingBuilder.buildFromMetadata(
                             generationContext.generatedVariables,
@@ -153,7 +159,7 @@ public final class AutomaticScenarioGeneration {
             List<Map<String, String>> sampleRows =
                     generateSampleRows(samplingManager, samplingModel, generationContext.generatedVariables,
                             samplesPerCombination);
-            String baseRemarks = buildRemarks(preview.specializations(), selectedChildren);
+            String baseRemarks = combination + skippedConstraintRemarks(dropped);
 
             for (int sampleIndex = 0; sampleIndex < sampleRows.size(); sampleIndex++) {
                 String scenarioName = nextAvailableScenarioName(
@@ -186,7 +192,8 @@ public final class AutomaticScenarioGeneration {
                 preview.totalCombinations(),
                 samplesPerCombination,
                 createdScenarioNames,
-                samplingManager.getSeed()
+                samplingManager.getSeed(),
+                droppedConstraints
         );
     }
 
@@ -231,6 +238,7 @@ public final class AutomaticScenarioGeneration {
         CurrentModelScenarioBuilder samplingBuilder = new CurrentModelScenarioBuilder();
 
         List<String> createdScenarioNames = new ArrayList<>();
+        List<DroppedConstraint> droppedConstraints = new ArrayList<>();
         int[] createdCounter = {0};
 
         forEachCombination(projectModel.root, new ArrayList<>(), new LinkedHashMap<>(), selectedChildren -> {
@@ -239,13 +247,16 @@ public final class AutomaticScenarioGeneration {
                     selectedChildren
             );
             DefaultMutableTreeNode prunedRoot = pruneTree(projectModel.root, null, new ArrayList<>(), generationContext);
+            String combination = buildRemarks(preview.specializations(), selectedChildren);
+            List<DroppedConstraint> dropped = dropPrunedConstraints(generationContext, samplingBuilder, combination);
+            droppedConstraints.addAll(dropped);
             CurrentModelScenarioBuilder.SamplingModel samplingModel =
                     samplingBuilder.buildFromMetadata(
                             generationContext.generatedVariables,
                             generationContext.generatedConstraints
                     );
             List<Map<String, String>> sampleRows = generateCartesianRows(samplingModel, levelsPerVariable);
-            String baseRemarks = buildRemarks(preview.specializations(), selectedChildren);
+            String baseRemarks = combination + skippedConstraintRemarks(dropped);
 
             for (int rowIndex = 0; rowIndex < sampleRows.size(); rowIndex++) {
                 String scenarioName = nextAvailableScenarioName(
@@ -277,7 +288,9 @@ public final class AutomaticScenarioGeneration {
                 projectModel.projectName,
                 preview.totalCombinations(),
                 levelsPerVariable,
-                createdScenarioNames
+                createdScenarioNames,
+                null,
+                droppedConstraints
         );
     }
 
@@ -296,10 +309,15 @@ public final class AutomaticScenarioGeneration {
         }
 
         DefaultMutableTreeNode root = (DefaultMutableTreeNode) xmlJTree.dtModel.getRoot();
+        Multimap<TreePath, String> domainVariables =
+                loadSerializedMultimap(projectDirectory.resolve(projectName + ".ssdvar").toFile());
+        Multimap<TreePath, String> domainConstraints = loadConstraintsWithFallback(projectDirectory, projectName);
         MetadataBundle metadataBundle = new MetadataBundle(
-                toPathMap(loadSerializedMultimap(projectDirectory.resolve(projectName + ".ssdvar").toFile())),
-                toPathMap(loadConstraintsWithFallback(projectDirectory, projectName)),
-                toPathMap(loadSerializedMultimap(projectDirectory.resolve(projectName + ".ssdbeh").toFile()))
+                toPathMap(domainVariables),
+                toPathMap(domainConstraints),
+                toPathMap(loadSerializedMultimap(projectDirectory.resolve(projectName + ".ssdbeh").toFile())),
+                domainVariables,
+                domainConstraints
         );
 
         return new ProjectModel(projectName, projectDirectory, root, metadataBundle);
@@ -744,6 +762,50 @@ public final class AutomaticScenarioGeneration {
 
     private static String defaultString(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private static void validateDomainConstraintReferences(ProjectModel projectModel) {
+        MetadataBundle metadata = projectModel.metadataBundle;
+        if (metadata.domainConstraints.isEmpty()) {
+            return;
+        }
+        var resolver = new CurrentModelScenarioBuilder().constraintReferenceResolver(metadata.domainVariables);
+        for (var entry : metadata.domainConstraints.entries()) {
+            if (entry.getValue() != null && !entry.getValue().isBlank()) {
+                resolver.validateKnownReferences(entry.getValue(), entry.getKey());
+            }
+        }
+    }
+
+    private static List<DroppedConstraint> dropPrunedConstraints(GenerationContext context,
+            CurrentModelScenarioBuilder builder, String combination) {
+        var resolver = builder.constraintReferenceResolver(context.generatedVariables);
+        List<DroppedConstraint> dropped = new ArrayList<>();
+        for (var entry : new ArrayList<>(context.generatedConstraints.entries())) {
+            String constraint = entry.getValue();
+            if (constraint == null || constraint.isBlank()) {
+                continue;
+            }
+            List<String> missing = resolver.missingReferences(constraint, entry.getKey());
+            if (!missing.isEmpty()) {
+                context.generatedConstraints.remove(entry.getKey(), constraint);
+                var report = new DroppedConstraint(combination, constraint, missing);
+                if (!dropped.contains(report)) {
+                    dropped.add(report);
+                }
+            }
+        }
+        return List.copyOf(dropped);
+    }
+
+    private static String skippedConstraintRemarks(List<DroppedConstraint> dropped) {
+        if (dropped.isEmpty()) {
+            return "";
+        }
+        return " Skipped constraints: " + dropped.stream()
+                .map(report -> report.constraint() + " (missing " + report.missingReferences().stream()
+                        .map(reference -> "@" + reference).collect(Collectors.joining(", ")) + ")")
+                .distinct().collect(Collectors.joining("; ")) + ".";
     }
 
     private static Multimap<TreePath, String> applySampleValues(
@@ -1277,7 +1339,17 @@ public final class AutomaticScenarioGeneration {
                                    long structuralCombinationCount,
                                    int samplesPerCombination,
                                    List<String> createdScenarioNames,
-                                   Long seed) {
+                                   Long seed,
+                                   List<DroppedConstraint> droppedConstraints) {
+        public GenerationResult {
+            droppedConstraints = List.copyOf(droppedConstraints);
+        }
+
+        public GenerationResult(String projectName, long structuralCombinationCount,
+                                int samplesPerCombination, List<String> createdScenarioNames, Long seed) {
+            this(projectName, structuralCombinationCount, samplesPerCombination, createdScenarioNames, seed, List.of());
+        }
+
         public GenerationResult(String projectName, long structuralCombinationCount,
                                 int samplesPerCombination, List<String> createdScenarioNames) {
             this(projectName, structuralCombinationCount, samplesPerCombination, createdScenarioNames, null);
@@ -1292,6 +1364,12 @@ public final class AutomaticScenarioGeneration {
         }
     }
 
+    public record DroppedConstraint(String combination, String constraint, List<String> missingReferences) {
+        public DroppedConstraint {
+            missingReferences = List.copyOf(missingReferences);
+        }
+    }
+
     public record SpecializationDescriptor(String pathKey, String label, List<String> optionLabels) {}
 
     private record ProjectModel(String projectName,
@@ -1301,7 +1379,9 @@ public final class AutomaticScenarioGeneration {
 
     private record MetadataBundle(Map<String, List<String>> variablesByPath,
                                   Map<String, List<String>> constraintsByPath,
-                                  Map<String, List<String>> behavioursByPath) {}
+                                  Map<String, List<String>> behavioursByPath,
+                                  Multimap<TreePath, String> domainVariables,
+                                  Multimap<TreePath, String> domainConstraints) {}
 
     private static final class GenerationContext {
         private final MetadataBundle metadataBundle;
@@ -1325,6 +1405,7 @@ public final class AutomaticScenarioGeneration {
                                                                      GenerationPreview preview,
                                                                      int levelsPerVariable)
             throws Exception {
+        validateDomainConstraintReferences(projectModel);
         CurrentModelScenarioBuilder samplingBuilder = new CurrentModelScenarioBuilder();
         long[] projectedScenarioModels = {0L};
         int[] minExpandedVariables = {Integer.MAX_VALUE};
@@ -1336,6 +1417,8 @@ public final class AutomaticScenarioGeneration {
                     selectedChildren
             );
             pruneTree(projectModel.root, null, new ArrayList<>(), generationContext);
+            dropPrunedConstraints(generationContext, samplingBuilder,
+                    buildRemarks(preview.specializations(), selectedChildren));
             CurrentModelScenarioBuilder.SamplingModel samplingModel =
                     samplingBuilder.buildFromMetadata(
                             generationContext.generatedVariables,

@@ -292,9 +292,15 @@ public class CurrentModelScenarioBuilder {
                                          List<String> contextPath,
                                          List<VariableBinding> bindings,
                                          Map<String, List<VariableBinding>> aliasIndex) {
+        return uniqueMatch(matchingBindings(tokenBody, contextPath, bindings, aliasIndex));
+    }
+
+    private List<VariableBinding> matchingBindings(String tokenBody, List<String> contextPath,
+                                                    List<VariableBinding> bindings,
+                                                    Map<String, List<VariableBinding>> aliasIndex) {
         String normalizedToken = normalizeReference(tokenBody);
         if (normalizedToken.isBlank()) {
-            return null;
+            return List.of();
         }
 
         if (!tokenBody.contains("@")) {
@@ -304,23 +310,73 @@ public class CurrentModelScenarioBuilder {
                     .toList();
             VariableBinding local = uniqueMatch(localMatches);
             if (local != null) {
-                return local;
+                return List.of(local);
             }
         }
 
         VariableBinding aliasMatch = uniqueMatch(aliasIndex.get(normalizedToken));
         if (aliasMatch != null) {
-            return aliasMatch;
+            return List.of(aliasMatch);
         }
 
         if (!tokenBody.contains("@")) {
             List<VariableBinding> variableNameMatches = bindings.stream()
                     .filter(binding -> normalizeReference(binding.variableName).equals(normalizedToken))
                     .toList();
-            return uniqueMatch(variableNameMatches);
+            if (!variableNameMatches.isEmpty()) {
+                return variableNameMatches;
+            }
         }
 
-        return null;
+        return aliasIndex.getOrDefault(normalizedToken, List.of());
+    }
+
+    public ConstraintReferenceResolver constraintReferenceResolver(Multimap<TreePath, String> variables) {
+        return new ConstraintReferenceResolver(buildFromMetadata(variables, ArrayListMultimap.create()).bindings());
+    }
+
+    /** Shares canonicalization's matching rules without requiring full-model references to be unique. */
+    public final class ConstraintReferenceResolver {
+        private final List<VariableBinding> bindings;
+        private final Map<String, List<VariableBinding>> aliases;
+
+        private ConstraintReferenceResolver(List<VariableBinding> bindings) {
+            this.bindings = bindings;
+            this.aliases = buildAliasIndex(bindings);
+        }
+
+        public void validateKnownReferences(String constraint, TreePath context) {
+            for (var entry : matches(constraint, context).entrySet()) {
+                if (entry.getValue().isEmpty()) {
+                    throw new IllegalStateException("Constraint references unknown variable '@"
+                            + entry.getKey() + "': " + constraint);
+                }
+            }
+        }
+
+        public List<String> missingReferences(String constraint, TreePath context) {
+            List<String> missing = new ArrayList<>();
+            for (var entry : matches(constraint, context).entrySet()) {
+                if (entry.getValue().isEmpty()) {
+                    missing.add(entry.getKey());
+                } else if (uniqueMatch(entry.getValue()) == null) {
+                    throw new IllegalStateException("Constraint references unknown or ambiguous variable(s) ["
+                            + entry.getKey() + "]: " + constraint);
+                }
+            }
+            return List.copyOf(missing);
+        }
+
+        private Map<String, List<VariableBinding>> matches(String constraint, TreePath context) {
+            Map<String, List<VariableBinding>> result = new LinkedHashMap<>();
+            Matcher matcher = CONSTRAINT_TOKEN_PATTERN.matcher(constraint);
+            while (matcher.find()) {
+                String reference = matcher.group(1);
+                result.computeIfAbsent(reference,
+                        ignored -> matchingBindings(reference, toSegments(context), bindings, aliases));
+            }
+            return result;
+        }
     }
 
     private VariableBinding uniqueMatch(List<VariableBinding> matches) {
