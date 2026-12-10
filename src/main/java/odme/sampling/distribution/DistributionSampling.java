@@ -8,9 +8,8 @@ import java.util.Random;
  */
 public class DistributionSampling {
 
-    private static final Random RANDOM = new Random();
-
     static double value;
+    private static final Random RANDOM = new Random();
 
     /**
      * Samples from a normal distribution using a 5-tier SD-threshold approach.
@@ -22,10 +21,16 @@ public class DistributionSampling {
      * @return the last sampled value (≥ 0)
      */
     public static double normalDistributionSample(double mean, double stdDev, int numTests) {
+        value = normalDistributionSample(mean, stdDev, numTests, RANDOM);
+        return value;
+    }
+
+    public static double normalDistributionSample(double mean, double stdDev, int numTests, Random random) {
+        double value = 0;
         for (int i = 1; i <= numTests; i++) {
             value = -1;
             while (value < 0) {
-                int sdLevel = RANDOM.nextInt(5);
+                int sdLevel = random.nextInt(5);
                 switch (sdLevel) {
                     case 0: value = mean - stdDev; break;      // μ − σ
                     case 1: value = mean; break;               // μ
@@ -43,7 +48,11 @@ public class DistributionSampling {
      * Samples uniformly from [a, b].
      */
     public static double uniformDistributionSample(double a, double b) {
-        value = a + (b - a) * RANDOM.nextDouble();
+        value = uniformDistributionSample(a, b, RANDOM);
         return value;
+    }
+
+    public static double uniformDistributionSample(double a, double b, Random random) {
+        return a + (b - a) * random.nextDouble();
     }
 }

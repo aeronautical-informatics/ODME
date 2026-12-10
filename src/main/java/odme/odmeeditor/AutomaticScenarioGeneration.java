@@ -13,6 +13,7 @@ import odme.jtreetograph.JtreeToGraphSave;
 import odme.sampling.ConstraintEvaluator;
 import odme.sampling.CurrentModelScenarioBuilder;
 import odme.sampling.SamplingManager;
+import odme.sampling.SamplingOptions;
 import odme.sampling.model.Parameter;
 import odme.sampling.model.Scenario;
 import org.json.simple.JSONArray;
@@ -110,6 +111,12 @@ public final class AutomaticScenarioGeneration {
 
     public static GenerationResult generateAll(String requestedPrefix, int samplesPerCombination, Long seed)
             throws Exception {
+        return generateAll(requestedPrefix, samplesPerCombination, seed, SamplingOptions.DEFAULT);
+    }
+
+    public static GenerationResult generateAll(String requestedPrefix, int samplesPerCombination, Long seed,
+                                               SamplingOptions options) throws Exception {
+        java.util.Objects.requireNonNull(options, "options");
         ProjectModel projectModel = loadProjectModel();
         GenerationPreview preview = inspectProject(projectModel);
 
@@ -130,6 +137,10 @@ public final class AutomaticScenarioGeneration {
         }
 
         validateDomainConstraintReferences(projectModel);
+        ConstraintEvaluator evaluator = new ConstraintEvaluator();
+        projectModel.metadataBundle.domainConstraints.values().stream()
+                .filter(expression -> expression != null && !expression.isBlank())
+                .distinct().forEach(evaluator::validateSyntax);
 
         String prefix = sanitizePrefix(requestedPrefix);
         JSONArray scenarioCatalog = loadScenarioCatalog(projectModel.projectDirectory);
@@ -140,6 +151,7 @@ public final class AutomaticScenarioGeneration {
 
         List<String> createdScenarioNames = new ArrayList<>();
         List<DroppedConstraint> droppedConstraints = new ArrayList<>();
+        List<SamplingShortfall> shortfalls = new ArrayList<>();
         int[] createdCounter = {0};
 
         forEachCombination(projectModel.root, new ArrayList<>(), new LinkedHashMap<>(), selectedChildren -> {
@@ -158,7 +170,10 @@ public final class AutomaticScenarioGeneration {
                     );
             List<Map<String, String>> sampleRows =
                     generateSampleRows(samplingManager, samplingModel, generationContext.generatedVariables,
-                            samplesPerCombination);
+                            samplesPerCombination, options);
+            if (sampleRows.size() < samplesPerCombination) {
+                shortfalls.add(new SamplingShortfall(combination, samplesPerCombination, sampleRows.size()));
+            }
             String baseRemarks = combination + skippedConstraintRemarks(dropped);
 
             for (int sampleIndex = 0; sampleIndex < sampleRows.size(); sampleIndex++) {
@@ -185,7 +200,9 @@ public final class AutomaticScenarioGeneration {
             }
         });
 
-        saveScenarioCatalog(projectModel.projectDirectory, scenarioCatalog);
+        if (!createdScenarioNames.isEmpty()) {
+            saveScenarioCatalog(projectModel.projectDirectory, scenarioCatalog);
+        }
 
         return new GenerationResult(
                 projectModel.projectName,
@@ -193,7 +210,11 @@ public final class AutomaticScenarioGeneration {
                 samplesPerCombination,
                 createdScenarioNames,
                 samplingManager.getSeed(),
-                droppedConstraints
+                droppedConstraints,
+                Math.toIntExact(preview.projectedScenarioModels(samplesPerCombination)),
+                createdScenarioNames.size(),
+                options,
+                shortfalls
         );
     }
 
@@ -507,17 +528,22 @@ public final class AutomaticScenarioGeneration {
     private static List<Map<String, String>> generateSampleRows(SamplingManager samplingManager,
                                                                 CurrentModelScenarioBuilder.SamplingModel samplingModel,
                                                                 Multimap<TreePath, String> generatedVariables,
-                                                                int samplesPerCombination) throws Exception {
+                                                                int samplesPerCombination, SamplingOptions options) throws Exception {
         Scenario scenario = samplingModel.scenario();
         if (generatedVariables.isEmpty() || scenario.getParameters().isEmpty()) {
-            validateConstraints(new ConstraintEvaluator(), scenario, normalizedConstraints(scenario), Set.of());
+            ConstraintEvaluator evaluator = new ConstraintEvaluator();
+            List<String> constraints = normalizedConstraints(scenario);
+            validateConstraints(evaluator, scenario, constraints, Set.of());
+            if (!satisfiesAllConstraints(constraints, Map.of(), evaluator)) {
+                return List.of();
+            }
             List<Map<String, String>> defaultRows = new ArrayList<>(samplesPerCombination);
             for (int i = 0; i < samplesPerCombination; i++) {
                 defaultRows.add(new LinkedHashMap<>());
             }
             return defaultRows;
         }
-        return samplingManager.generateSampleRows(scenario, samplesPerCombination, false);
+        return samplingManager.generateSampleRows(scenario, samplesPerCombination, false, options).rows();
     }
 
     static List<Map<String, String>> generateCartesianRows(
@@ -1335,14 +1361,29 @@ public final class AutomaticScenarioGeneration {
         }
     }
 
+    public record SamplingShortfall(String combination, int requested, int accepted) {}
+
     public record GenerationResult(String projectName,
                                    long structuralCombinationCount,
                                    int samplesPerCombination,
                                    List<String> createdScenarioNames,
                                    Long seed,
-                                   List<DroppedConstraint> droppedConstraints) {
+                                   List<DroppedConstraint> droppedConstraints,
+                                   int requestedSamples,
+                                   int acceptedSamples,
+                                   SamplingOptions options,
+                                   List<SamplingShortfall> shortfalls) {
         public GenerationResult {
             droppedConstraints = List.copyOf(droppedConstraints);
+            shortfalls = List.copyOf(shortfalls);
+        }
+
+        // Cartesian generation has no sampling policy or requested LHS count.
+        public GenerationResult(String projectName, long structuralCombinationCount, int samplesPerCombination,
+                                List<String> createdScenarioNames, Long seed, List<DroppedConstraint> droppedConstraints) {
+            this(projectName, structuralCombinationCount, samplesPerCombination, createdScenarioNames, seed,
+                    droppedConstraints, seed == null ? 0 : Math.toIntExact(structuralCombinationCount * samplesPerCombination),
+                    createdScenarioNames.size(), seed == null ? null : SamplingOptions.DEFAULT, List.of());
         }
 
         public GenerationResult(String projectName, long structuralCombinationCount,

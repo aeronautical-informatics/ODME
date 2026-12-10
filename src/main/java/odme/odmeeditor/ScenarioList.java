@@ -1,5 +1,8 @@
 package odme.odmeeditor;
 
+import odme.sampling.SamplingOptions;
+import odme.sampling.SamplingOptionsPanel;
+
 import static odme.jtreetograph.JtreeToGraphVariables.nodeNumber;
 import static odme.jtreetograph.JtreeToGraphVariables.undoManager;
 import static odme.odmeeditor.XmlUtils.sesview;
@@ -272,17 +275,15 @@ public class ScenarioList extends JPanel {
                 "Automatic Scenario Generation",
                 "Generating pruned scenario models with constrained Latin Hypercube sampling...",
                 () -> AutomaticScenarioGeneration.generateAll(
-                        options.prefix(), options.samplesPerCombination(), options.seed()),
+                        options.prefix(), options.samplesPerCombination(), options.seed(), options.sampling()),
                 result -> {
-                    reloadTableData();
+                    if (result.createdCount() > 0) {
+                        reloadTableData();
+                    }
                     focusScenarioListWindow();
                     JOptionPane.showMessageDialog(
                             frame != null ? frame : Main.frame,
-                            buildSuccessMessage(
-                                    result,
-                                    "using constrained Latin Hypercube sampling",
-                                    "Variable samples per combination"
-                            ),
+                            scrollableSummary(buildSuccessMessage(result)),
                             "Automatic Scenario Generation",
                             JOptionPane.INFORMATION_MESSAGE
                     );
@@ -349,7 +350,7 @@ public class ScenarioList extends JPanel {
 
         Runnable refreshSummary = () -> {
             int samples = ((Number) samplesSpinner.getValue()).intValue();
-            totalLabel.setText("Total scenario models to create: " + preview.projectedScenarioModels(samples));
+            totalLabel.setText("Requested scenario models: " + preview.projectedScenarioModels(samples));
             if (preview.exceedsScenarioLimit(samples)) {
                 limitLabel.setText("This exceeds the current limit of "
                         + AutomaticScenarioGeneration.maxGeneratedScenarioModels() + " scenario models.");
@@ -376,10 +377,12 @@ public class ScenarioList extends JPanel {
         inputPanel.add(samplesSpinner);
         inputPanel.add(new JLabel("Seed (optional)"));
         inputPanel.add(seedField);
+        SamplingOptionsPanel advanced = new SamplingOptionsPanel();
 
         JPanel container = new JPanel(new BorderLayout(0, 12));
         container.add(summaryPanel, BorderLayout.NORTH);
         container.add(inputPanel, BorderLayout.CENTER);
+        container.add(advanced, BorderLayout.SOUTH);
 
         while (true) {
             int option = JOptionPane.showConfirmDialog(
@@ -397,7 +400,12 @@ public class ScenarioList extends JPanel {
             if (!preview.exceedsScenarioLimit(samples)) {
                 try {
                     Long seed = seedField.getText().isBlank() ? null : Long.valueOf(seedField.getText().trim());
-                    return new AutomaticGenerationOptions(prefixField.getText(), samples, seed);
+                    return new AutomaticGenerationOptions(prefixField.getText(), samples, seed, advanced.options());
+                } catch (java.text.ParseException error) {
+                    JOptionPane.showMessageDialog(frame != null ? frame : Main.frame,
+                            "Attempt limit factor must be a whole number of at least 1.", "Invalid Attempt Limit",
+                            JOptionPane.ERROR_MESSAGE);
+                    continue;
                 } catch (NumberFormatException error) {
                     JOptionPane.showMessageDialog(frame != null ? frame : Main.frame,
                             "Seed must be a whole number in the signed 64-bit range.", "Invalid Seed",
@@ -417,6 +425,15 @@ public class ScenarioList extends JPanel {
         }
     }
 
+    private JScrollPane scrollableSummary(String message) {
+        JTextArea text = new JTextArea(message, (int) message.lines().limit(20).count(), 64);
+        text.setEditable(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setCaretPosition(0);
+        return new JScrollPane(text);
+    }
+
     private String buildSuccessMessage(AutomaticScenarioGeneration.GenerationResult result) {
         return buildSuccessMessage(result, "", "Variable samples per combination");
     }
@@ -425,8 +442,12 @@ public class ScenarioList extends JPanel {
                                        String modeDescription,
                                        String settingLabel) {
         StringBuilder message = new StringBuilder();
-        message.append("Created ").append(result.createdCount())
-                .append(" scenario model(s) for ").append(result.projectName());
+        if (result.options() != null && result.createdCount() == 0) {
+            message.append("No scenarios were created for ").append(result.projectName());
+        } else {
+            message.append("Created ").append(result.createdCount())
+                    .append(" scenario model(s) for ").append(result.projectName());
+        }
         if (modeDescription != null && !modeDescription.isBlank()) {
             message.append(' ').append(modeDescription);
         }
@@ -436,6 +457,22 @@ public class ScenarioList extends JPanel {
                 .append(settingLabel).append(": ").append(result.samplesPerCombination());
         if (result.seed() != null) {
             message.append('\n').append("Seed: ").append(result.seed());
+        }
+
+        if (result.options() != null) {
+            message.append("\nFallback: ").append(result.options().fallback().displayName());
+            message.append("\nAccepted ").append(result.acceptedSamples()).append(" of ")
+                    .append(result.requestedSamples()).append(" requested samples");
+            int count = result.shortfalls().size();
+            if (count > 0) {
+                message.append("\n\n").append(count).append(" combination(s) got fewer samples than requested");
+                result.shortfalls().stream().limit(10).forEach(shortfall -> message.append('\n')
+                        .append(shortfall.combination()).append(" — ").append(shortfall.accepted())
+                        .append('/').append(shortfall.requested()));
+                if (count > 10) {
+                    message.append("\n…and ").append(count - 10).append(" more");
+                }
+            }
         }
 
         if (!result.droppedConstraints().isEmpty()) {
@@ -469,7 +506,7 @@ public class ScenarioList extends JPanel {
         return message.toString();
     }
 
-    private record AutomaticGenerationOptions(String prefix, int samplesPerCombination, Long seed) {
+    private record AutomaticGenerationOptions(String prefix, int samplesPerCombination, Long seed, SamplingOptions sampling) {
     }
 
     private CartesianGenerationOptions showCartesianScenarioGenerationDialog(

@@ -4,6 +4,8 @@ import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
 import odme.core.EditorContext;
 import odme.sampling.CurrentModelScenarioBuilder;
+import odme.sampling.Fallback;
+import odme.sampling.SamplingOptions;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
@@ -161,9 +163,70 @@ class AutomaticScenarioGenerationPrunedConstraintTest {
                 .droppedConstraints().isEmpty());
     }
 
+    @Test
+    void impossibleCombinationIsReportedAndOnlyTheOtherCombinationIsWritten() throws Exception {
+        withProject(List.of("@a_speed > 20"), (variables, constraints) -> {
+            var result = AutomaticScenarioGeneration.generateAll("Lhs", 3, 42L);
+            assertEquals(SamplingOptions.DEFAULT, result.options());
+            assertEquals(6, result.requestedSamples());
+            assertEquals(3, result.acceptedSamples());
+            assertEquals(3, result.createdCount());
+            assertEquals(1, result.shortfalls().size());
+            var missing = result.shortfalls().get(0);
+            assertTrue(missing.combination().contains("ModeSpec=A"));
+            assertEquals(3, missing.requested());
+            assertEquals(0, missing.accepted());
+            assertEquals(3, catalogRemarks().size());
+            for (String name : result.createdScenarioNames()) {
+                assertTrue(sampleValues(name).containsKey("b_alt"));
+            }
+            String message = successMessage(result);
+            assertTrue(message.contains("Fallback: Skip"));
+            assertTrue(message.contains("Accepted 3 of 6 requested samples"));
+            assertTrue(message.contains("1 combination(s) got fewer samples than requested"));
+            assertTrue(message.contains("ModeSpec=A — 0/3"));
+        });
+    }
+
+    @Test
+    void noAcceptedSamplesLeavesProjectUntouched() throws Exception {
+        withProject(List.of("@vis > 20"), (variables, constraints) -> {
+            var result = AutomaticScenarioGeneration.generateAll("Lhs", 1, 42L);
+            assertEquals(0, result.createdCount());
+            assertEquals(2, result.shortfalls().size());
+            assertTrue(successMessage(result).contains("No scenarios were created"));
+            assertNoScenariosWritten();
+        });
+    }
+
+    @Test
+    void invalidSyntaxOnLaterCombinationFailsBeforeWriting() throws Exception {
+        withProject(List.of(), (variables, constraints) -> {
+            constraints.put(path("ModeSpec", "B"), "@b_alt <");
+            writeMap("Demo.ssdcon", constraints);
+            assertThrows(IllegalArgumentException.class,
+                    () -> AutomaticScenarioGeneration.generateAll("Lhs", 1, 42L));
+            assertNoScenariosWritten();
+        });
+    }
+
+    @Test
+    void summaryLimitsShortfallsToTen() throws Exception {
+        var shortfalls = new ArrayList<AutomaticScenarioGeneration.SamplingShortfall>();
+        for (int i = 0; i < 13; i++) {
+            shortfalls.add(new AutomaticScenarioGeneration.SamplingShortfall("PES " + i, 2, 1));
+        }
+        var result = new AutomaticScenarioGeneration.GenerationResult("Demo", 13, 2, List.of(), 42L,
+                List.of(), 26, 13, new SamplingOptions(Fallback.RESAMPLE, 10), shortfalls);
+        String message = successMessage(result);
+        assertTrue(message.contains("Fallback: Resample"));
+        assertEquals(10, message.lines().filter(line -> line.endsWith(" — 1/2")).count());
+        assertTrue(message.contains("…and 3 more"));
+    }
+
     private AutomaticScenarioGeneration.GenerationResult generate(boolean cartesian) throws Exception {
         return cartesian ? AutomaticScenarioGeneration.generateCartesian("Product", 3)
-                : AutomaticScenarioGeneration.generateAll("Lhs", 8, 42L);
+                : AutomaticScenarioGeneration.generateAll("Lhs", 8, 42L, new SamplingOptions(Fallback.RESAMPLE, 200));
     }
 
     private String successMessage(AutomaticScenarioGeneration.GenerationResult result) throws Exception {

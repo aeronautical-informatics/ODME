@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,15 +26,22 @@ public class SamplingManager {
 
     private final ScenarioParser parser = new ScenarioParser();
     private final LatinHypercubeSampler sampler;
+    private final Random distributionRandom;
     private final ConstraintEvaluator evaluator = new ConstraintEvaluator();
     private final CurrentModelScenarioBuilder currentModelBuilder = new CurrentModelScenarioBuilder();
 
     public SamplingManager() {
-        sampler = new LatinHypercubeSampler();
+        this(new LatinHypercubeSampler());
     }
 
     public SamplingManager(long seed) {
-        sampler = new LatinHypercubeSampler(seed);
+        this(new LatinHypercubeSampler(seed));
+    }
+
+    private SamplingManager(LatinHypercubeSampler sampler) {
+        this.sampler = sampler;
+        // Keep distribution draws independent of the LHS permutation stream.
+        distributionRandom = new Random(new java.util.SplittableRandom(sampler.getSeed()).nextLong());
     }
 
     public long getSeed() {
@@ -41,59 +49,67 @@ public class SamplingManager {
     }
 
     public void generateSamples(String yamlFilePath, int numberOfSamples, String outputCsvPath) throws Exception {
-        Scenario scenario = parser.parse(yamlFilePath);
-        generateSamples(scenario, numberOfSamples, outputCsvPath, true);
+        generateSamples(yamlFilePath, numberOfSamples, outputCsvPath, SamplingOptions.DEFAULT);
     }
 
-    public void generateSamplesforDomainModel(String yamlFilePath, int numberOfSamples, String outputCsvPath)
-            throws Exception {
-        Scenario scenario = parser.parse(yamlFilePath);
-        generateSamples(scenario, numberOfSamples, outputCsvPath, false);
+    public SamplingResult generateSamples(String yamlFilePath, int numberOfSamples, String outputCsvPath,
+            SamplingOptions options) throws Exception {
+        return export(parser.parse(yamlFilePath), numberOfSamples, outputCsvPath, true, options);
+    }
+
+    public void generateSamplesforDomainModel(String yamlFilePath, int numberOfSamples, String outputCsvPath) throws Exception {
+        generateSamplesforDomainModel(yamlFilePath, numberOfSamples, outputCsvPath, SamplingOptions.DEFAULT);
+    }
+
+    public SamplingResult generateSamplesforDomainModel(String yamlFilePath, int numberOfSamples, String outputCsvPath,
+            SamplingOptions options) throws Exception {
+        return export(parser.parse(yamlFilePath), numberOfSamples, outputCsvPath, false, options);
     }
 
     public void generateSamplesForCurrentModel(int numberOfSamples, String outputCsvPath) throws Exception {
-        Scenario scenario = currentModelBuilder.buildFromCurrentContext();
-        generateSamples(scenario, numberOfSamples, outputCsvPath, false);
+        generateSamplesForCurrentModel(numberOfSamples, outputCsvPath, SamplingOptions.DEFAULT);
     }
 
-    void generateSamplesForCurrentModel(Path workingDir, String modelName, int numberOfSamples, String outputCsvPath)
-            throws Exception {
-        Scenario scenario = currentModelBuilder.build(workingDir, modelName);
-        generateSamples(scenario, numberOfSamples, outputCsvPath, false);
+    public SamplingResult generateSamplesForCurrentModel(int numberOfSamples, String outputCsvPath,
+            SamplingOptions options) throws Exception {
+        return export(currentModelBuilder.buildFromCurrentContext(), numberOfSamples, outputCsvPath, false, options);
     }
 
-    public List<Map<String, String>> generateSampleRows(Scenario scenario,
-                                                        int numberOfSamples,
+    void generateSamplesForCurrentModel(Path workingDir, String modelName, int numberOfSamples, String outputCsvPath) throws Exception {
+        generateSamplesForCurrentModel(workingDir, modelName, numberOfSamples, outputCsvPath, SamplingOptions.DEFAULT);
+    }
+
+    SamplingResult generateSamplesForCurrentModel(Path workingDir, String modelName, int numberOfSamples, String outputCsvPath,
+            SamplingOptions options) throws Exception {
+        return export(currentModelBuilder.build(workingDir, modelName), numberOfSamples, outputCsvPath, false, options);
+    }
+
+    private SamplingResult export(Scenario scenario, int count, String path, boolean includeDistributions,
+                                  SamplingOptions options) throws Exception {
+        SamplingResult result = generateSampleRows(scenario, count, includeDistributions, options);
+        writeToCsv(result.rows(), outputParameters(scenario, includeDistributions), path);
+        return result;
+    }
+
+    private List<Parameter> outputParameters(Scenario scenario, boolean includeDistributions) {
+        return scenario.getParameters().stream()
+                .filter(parameter -> includeInOutput(parameter, includeDistributions)).toList();
+    }
+
+    public List<Map<String, String>> generateSampleRows(Scenario scenario, int numberOfSamples,
                                                         boolean includeDistributionParameters) throws Exception {
-        List<SampleRow> sampleRows = generateSampleRowsInternal(scenario, numberOfSamples, includeDistributionParameters);
-        List<Map<String, String>> exportedRows = new ArrayList<>(sampleRows.size());
-        for (SampleRow sampleRow : sampleRows) {
-            exportedRows.add(new LinkedHashMap<>(sampleRow.csvValues()));
-        }
-        return exportedRows;
+        return new ArrayList<>(generateSampleRows(scenario, numberOfSamples, includeDistributionParameters,
+                SamplingOptions.DEFAULT).rows());
     }
 
-    private void generateSamples(Scenario scenario,
-                                 int numberOfSamples,
-                                 String outputCsvPath,
-                                 boolean includeDistributionParameters) throws Exception {
-        List<SampleRow> finalSamples = generateSampleRowsInternal(scenario, numberOfSamples, includeDistributionParameters);
-        List<Parameter> outputParameters = scenario.getParameters().stream()
-                .filter(parameter -> includeInOutput(parameter, includeDistributionParameters))
-                .collect(Collectors.toList());
-        writeToCsv(finalSamples, outputParameters, outputCsvPath);
-    }
-
-    private List<SampleRow> generateSampleRowsInternal(Scenario scenario,
-                                                       int numberOfSamples,
-                                                       boolean includeDistributionParameters) throws Exception {
+    public SamplingResult generateSampleRows(Scenario scenario, int numberOfSamples,
+                                             boolean includeDistributionParameters, SamplingOptions options) {
+        Objects.requireNonNull(options, "options");
         if (numberOfSamples <= 0) {
             throw new IllegalArgumentException("Number of samples must be positive.");
         }
 
-        List<Parameter> outputParameters = scenario.getParameters().stream()
-                .filter(parameter -> includeInOutput(parameter, includeDistributionParameters))
-                .collect(Collectors.toList());
+        List<Parameter> outputParameters = outputParameters(scenario, includeDistributionParameters);
         List<String> constraints = scenario.getConstraint() == null
                 ? List.of()
                 : scenario.getConstraint().stream()
@@ -109,47 +125,31 @@ public class SamplingManager {
                 .filter(parameter -> isSampledParameter(parameter, includeDistributionParameters))
                 .collect(Collectors.toList());
 
-        if (constraints.isEmpty()) {
-            // Keep every stratum of the requested design when no samples need to be rejected.
-            return generateNormalizedBatch(sampledParameters.size(), numberOfSamples).stream()
-                    .map(sample -> buildSampleRow(outputParameters, sampledParameters, sample))
-                    .toList();
-        }
-
-        List<SampleRow> finalSamples = new ArrayList<>();
-        int maxAttempts = Math.max(numberOfSamples * 200, 1000);
-        int attemptCount = 0;
-        int batchSize = Math.max(numberOfSamples, 16);
-
-        while (finalSamples.size() < numberOfSamples && attemptCount < maxAttempts) {
-            int remainingNeeded = numberOfSamples - finalSamples.size();
-            int currentBatchSize = Math.min(Math.max(remainingNeeded * 2, batchSize), maxAttempts - attemptCount);
-            if (currentBatchSize <= 0) {
-                break;
-            }
-
-            List<double[]> normalizedSamples = generateNormalizedBatch(sampledParameters.size(), currentBatchSize);
-            for (double[] normalizedSample : normalizedSamples) {
-                SampleRow sampleRow = buildSampleRow(outputParameters, sampledParameters, normalizedSample);
-                if (constraints.isEmpty() || satisfiesAllConstraints(constraints, sampleRow.constraintValues())) {
-                    finalSamples.add(sampleRow);
-                    if (finalSamples.size() == numberOfSamples) {
+        boolean resample = !constraints.isEmpty() && options.fallback() == Fallback.RESAMPLE;
+        // The report stores attempts as an int. Widen before multiplying to avoid wraparound.
+        int limit = resample
+                ? (int) Math.min(Integer.MAX_VALUE, Math.max(1000L, (long) options.attemptFactor() * numberOfSamples))
+                : numberOfSamples;
+        List<Map<String, String>> rows = new ArrayList<>();
+        int attempts = 0;
+        long batchSize = Math.max(numberOfSamples, 16);
+        while (attempts < limit && rows.size() < numberOfSamples) {
+            long desired = resample ? Math.max(2L * (numberOfSamples - rows.size()), batchSize) : numberOfSamples;
+            int count = (int) Math.min(desired, limit - attempts);
+            for (double[] point : generateNormalizedBatch(sampledParameters.size(), count)) {
+                SampleRow row = buildSampleRow(outputParameters, sampledParameters, point);
+                attempts++;
+                if (satisfiesAllConstraints(constraints, row.constraintValues())) {
+                    rows.add(row.csvValues());
+                    if (rows.size() == numberOfSamples) {
                         break;
                     }
                 }
             }
-
-            attemptCount += currentBatchSize;
-            batchSize = Math.min(Math.max(batchSize * 2, 32), Math.max(numberOfSamples * 4, 32));
+            batchSize = Math.min(batchSize * 2, Math.max(4L * numberOfSamples, 32));
         }
-
-        if (finalSamples.size() < numberOfSamples) {
-            throw new RuntimeException("Could not generate the required number of valid samples. Only found "
-                    + finalSamples.size() + " after " + attemptCount + " attempts. "
-                    + "The constraints may be too restrictive or reference unsupported values.");
-        }
-
-        return finalSamples;
+        return new SamplingResult(rows, new SamplingReport(numberOfSamples, rows.size(),
+                attempts - rows.size(), attempts, options.fallback()));
     }
 
     private void validateConstraints(Scenario scenario, List<Parameter> outputParameters, List<String> constraints) {
@@ -209,6 +209,7 @@ public class SamplingManager {
                 }
                 case "distribution" -> {
                     double sampledValue = sampleDistribution(parameter);
+                    sampledIndex++;
                     csvValues.put(parameter.getName(), Double.toString(sampledValue));
                     constraintValues.put(parameter.getName(), sampledValue);
                 }
@@ -261,13 +262,13 @@ public class SamplingManager {
             String[] parts = parameter.getDistributionDetails().split("___");
             double mean = Double.parseDouble(parts[0].split("=")[1]);
             double stdDev = Double.parseDouble(parts[1].split("=")[1]);
-            return DistributionSampling.normalDistributionSample(mean, stdDev, 1);
+            return DistributionSampling.normalDistributionSample(mean, stdDev, 1, distributionRandom);
         }
         if ("uniformDistribution".equals(parameter.getDistributionName())) {
             String[] parts = parameter.getDistributionDetails().split("___");
             double minValue = Double.parseDouble(parts[0].split("=")[1]);
             double maxValue = Double.parseDouble(parts[1].split("=")[1]);
-            return DistributionSampling.uniformDistributionSample(minValue, maxValue);
+            return DistributionSampling.uniformDistributionSample(minValue, maxValue, distributionRandom);
         }
         throw new IllegalArgumentException("Unsupported distribution: " + parameter.getDistributionName());
     }
@@ -291,7 +292,7 @@ public class SamplingManager {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    private void writeToCsv(List<SampleRow> samples, List<Parameter> outputParameters, String outputCsvPath)
+    private void writeToCsv(List<Map<String, String>> samples, List<Parameter> outputParameters, String outputCsvPath)
             throws IOException {
         try (PrintWriter writer = new PrintWriter(new FileWriter(outputCsvPath, StandardCharsets.UTF_8))) {
             List<String> headers = outputParameters.stream()
@@ -299,9 +300,9 @@ public class SamplingManager {
                     .collect(Collectors.toList());
             writer.println(String.join(",", headers));
 
-            for (SampleRow sample : samples) {
+            for (Map<String, String> sample : samples) {
                 List<String> row = outputParameters.stream()
-                        .map(parameter -> escapeCsv(sample.csvValues().getOrDefault(parameter.getName(), "")))
+                        .map(parameter -> escapeCsv(sample.getOrDefault(parameter.getName(), "")))
                         .collect(Collectors.toList());
                 writer.println(String.join(",", row));
             }
