@@ -33,8 +33,10 @@ class SamplingManagerTest {
 
     private final SamplingManager manager = new SamplingManager();
 
-    @Test
-    void seededYamlSamplingReproducesMixedConstrainedCsv() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Fallback.class)
+    void seededYamlSamplingReproducesMixedConstrainedCsv(Fallback fallback) throws Exception {
+        SamplingOptions options = new SamplingOptions(fallback, 200);
         Path yaml = writeYaml("""
                 Scenario:
                   Sensor:
@@ -49,9 +51,9 @@ class SamplingManagerTest {
         Path replay = tempDir.resolve("replay.csv");
         Path different = tempDir.resolve("different.csv");
         SamplingManager seeded = new SamplingManager(123L);
-        seeded.generateSamples(yaml.toString(), 32, first.toString());
-        new SamplingManager(123L).generateSamples(yaml.toString(), 32, replay.toString());
-        new SamplingManager(456L).generateSamples(yaml.toString(), 32, different.toString());
+        seeded.generateSamples(yaml.toString(), 32, first.toString(), options);
+        new SamplingManager(123L).generateSamples(yaml.toString(), 32, replay.toString(), options);
+        new SamplingManager(456L).generateSamples(yaml.toString(), 32, different.toString(), options);
 
         assertEquals(123L, seeded.getSeed());
         assertArrayEquals(Files.readAllBytes(first), Files.readAllBytes(replay));
@@ -476,7 +478,7 @@ class SamplingManagerTest {
                 """);
         Path csv = outputCsv();
 
-        manager.generateSamples(yaml.toString(), 8, csv.toString());
+        manager.generateSamples(yaml.toString(), 8, csv.toString(), new SamplingOptions(Fallback.RESAMPLE, 200));
 
         List<String> rows = Files.readAllLines(csv).stream().skip(1).toList();
         assertEquals(8, rows.size());
@@ -494,7 +496,7 @@ class SamplingManagerTest {
                       IntraConstraint: '@Flag == 1'
                 """);
         Path csv = outputCsv();
-        manager.generateSamples(yaml.toString(), 10, csv.toString());
+        manager.generateSamples(yaml.toString(), 10, csv.toString(), new SamplingOptions(Fallback.RESAMPLE, 200));
 
         List<String> lines = Files.readAllLines(csv);
         assertEquals("Sensor_Flag", lines.get(0));
@@ -568,7 +570,7 @@ class SamplingManagerTest {
         writeSerializedMultimap(tempDir.resolve("Model.ssdcon"), constraints);
 
         Path csv = outputCsv();
-        manager.generateSamplesForCurrentModel(tempDir, "Model", 10, csv.toString());
+        manager.generateSamplesForCurrentModel(tempDir, "Model", 10, csv.toString(), new SamplingOptions(Fallback.RESAMPLE, 200));
 
         List<String> lines = Files.readAllLines(csv);
         assertEquals(11, lines.size(), "Expected header + 10 data rows");

@@ -18,6 +18,7 @@ public class GenerateSamplesPanel extends JPanel {
 
     private final JTextField numSamplesField;
     private final JTextField seedField;
+    private final SamplingOptionsPanel advanced = new SamplingOptionsPanel();
     private final JTextField filePathField;
     private final JTextField filePathFieldYaml;
     private final JComboBox<String> sourceSelector;
@@ -108,6 +109,8 @@ public class GenerateSamplesPanel extends JPanel {
         buttonPanel.add(cancelButton);
 
         gbc.gridx = 0; gbc.gridy = 6; gbc.gridwidth = 3;
+        add(advanced, gbc);
+        gbc.gridy = 7;
         gbc.fill = GridBagConstraints.NONE; gbc.anchor = GridBagConstraints.EAST;
         add(buttonPanel, gbc);
 
@@ -177,6 +180,14 @@ public class GenerateSamplesPanel extends JPanel {
                 return;
             }
 
+            SamplingOptions options;
+            try {
+                options = advanced.options();
+            } catch (java.text.ParseException error) {
+                JOptionPane.showMessageDialog(this, "Attempt limit factor must be a whole number of at least 1.",
+                        "Invalid Attempt Limit", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
             setControlsEnabled(false);
             final int finalSamples = numberOfSamples;
             final boolean finalUseCurrentModel = useCurrentModel;
@@ -186,17 +197,17 @@ public class GenerateSamplesPanel extends JPanel {
                     "Generating valid samples...",
                     () -> {
                         SamplingManager samplingManager = seed == null ? new SamplingManager() : new SamplingManager(seed);
-                        if (finalUseCurrentModel) {
-                            samplingManager.generateSamplesForCurrentModel(finalSamples, outputCsvPath);
-                        } else {
-                            samplingManager.generateSamples(yamlFilePath, finalSamples, outputCsvPath);
-                        }
-                        return samplingManager.getSeed();
+                        SamplingResult result = finalUseCurrentModel
+                                ? samplingManager.generateSamplesForCurrentModel(finalSamples, outputCsvPath, options)
+                                : samplingManager.generateSamples(yamlFilePath, finalSamples, outputCsvPath, options);
+                        SamplingReport report = result.report();
+                        return "Fallback: " + report.fallback().displayName()
+                                + "\nAccepted " + report.accepted() + " of " + report.requested() + " requested samples"
+                                + "\nSeed: " + samplingManager.getSeed();
                     },
-                    usedSeed -> {
+                    message -> {
                         setControlsEnabled(true);
-                        JOptionPane.showMessageDialog(GenerateSamplesPanel.this,
-                                "Generated " + finalSamples + " samples (seed " + usedSeed + ").",
+                        JOptionPane.showMessageDialog(GenerateSamplesPanel.this, message,
                                 "Success", JOptionPane.INFORMATION_MESSAGE);
                         SwingUtilities.getWindowAncestor(GenerateSamplesPanel.this).dispose();
                     },
@@ -215,6 +226,7 @@ public class GenerateSamplesPanel extends JPanel {
     private void setControlsEnabled(boolean enabled) {
         numSamplesField.setEnabled(enabled);
         seedField.setEnabled(enabled);
+        advanced.setControlsEnabled(enabled);
         browseButton.setEnabled(enabled);
         sourceSelector.setEnabled(enabled);
         browseButtonYaml.setEnabled(enabled && sourceSelector.getSelectedIndex() == 1);

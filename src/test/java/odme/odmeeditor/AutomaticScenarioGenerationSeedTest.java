@@ -2,7 +2,10 @@ package odme.odmeeditor;
 
 import com.google.common.collect.ArrayListMultimap;
 import odme.core.EditorContext;
-import org.junit.jupiter.api.Test;
+import odme.sampling.Fallback;
+import odme.sampling.SamplingOptions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.tree.TreePath;
@@ -17,8 +20,10 @@ class AutomaticScenarioGenerationSeedTest {
     @TempDir
     Path directory;
 
-    @Test
-    void sameSeedProducesIdenticalScenarioFilesAcrossProjects() throws Exception {
+    @ParameterizedTest
+    @EnumSource(Fallback.class)
+    void sameSeedProducesIdenticalScenarioFilesAcrossProjects(Fallback fallback) throws Exception {
+        SamplingOptions options = new SamplingOptions(fallback, 200);
         Path first = createProject("first");
         Path replay = createProject("replay");
         EditorContext context = EditorContext.getInstance();
@@ -29,12 +34,15 @@ class AutomaticScenarioGenerationSeedTest {
             context.setProjName("Demo");
             context.setToolMode("ses");
             context.setFileLocation(first.getParent().toString());
-            var expected = AutomaticScenarioGeneration.generateAll("Seeded", 3, 123L);
+            var expected = AutomaticScenarioGeneration.generateAll("Seeded", 3, 123L, options);
             context.setFileLocation(replay.getParent().toString());
-            var actual = AutomaticScenarioGeneration.generateAll("Seeded", 3, 123L);
+            var actual = AutomaticScenarioGeneration.generateAll("Seeded", 3, 123L, options);
 
             assertEquals(123L, expected.seed());
-            assertEquals(6, expected.createdCount());
+            assertEquals(fallback == Fallback.SKIP ? 5 : 6, expected.createdCount());
+            assertEquals(expected.shortfalls(), actual.shortfalls());
+            assertArrayEquals(Files.readAllBytes(first.resolve("scenarios.json")),
+                    Files.readAllBytes(replay.resolve("scenarios.json")));
             assertEquals(expected.createdScenarioNames(), actual.createdScenarioNames());
             for (String scenario : expected.createdScenarioNames()) {
                 try (var files = Files.list(first.resolve(scenario))) {

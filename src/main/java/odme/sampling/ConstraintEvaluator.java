@@ -26,6 +26,13 @@ public class ConstraintEvaluator {
                     + "|\\b(?:true|false|and|or|not|div|mod)\\b",
             Pattern.CASE_INSENSITIVE);
 
+    /** Check syntax before pruning resolves references to individual parameter bindings. */
+    public void validateSyntax(String constraint) {
+        Set<String> names = TOKEN_PATTERN.matcher(constraint).results()
+                .map(match -> match.group(1)).collect(java.util.stream.Collectors.toSet());
+        validate(constraint, names);
+    }
+
     public void validate(String constraint, Set<String> variableNames) {
         validate(constraint, variableNames, constraint);
     }
