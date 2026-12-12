@@ -1,0 +1,9 @@
+# ODME constraint<TAB>reference mXparser expression
+if (@x > 0.5) then (@y < 0.5) else true	if(x>0.5,y<0.5,1)
+if (@rainIntensity > 5) then (@luminosity < 1000) else true	if(rainIntensity>5,luminosity<1000,1)
+if (@x > 0.5) then (if (@y < 0.5) then true() else false()) else true()	if(x>0.5,if(y<0.5,1,0),1)
+if(@x > 0.5) then (false) else true	if(x>0.5,0,1)
+if (@x div @den > 0.5) then (@y < 0.5) else true()	if(x/den>0.5,y<0.5,1)
+if (@x > 0.5) then (@y div @den > 1) else true()	if(x>0.5,y/den>1,1)
+if (@x > 0.5) then false() else if (@y < 0.5) then true() else false()	if(x>0.5,0,if(y<0.5,1,0))
+if (if (@x div @den > 1) then false() else false()) then false() else true()	if(if(x/den>1,0,0),0,1)
