@@ -25,6 +25,7 @@ public class ConstraintEvaluator {
     }
 
     private static final Pattern TOKEN_PATTERN = Pattern.compile("@([A-Za-z0-9_@\\-]+)");
+    private static final Pattern NATIVE_CONDITIONAL = Pattern.compile("\\biff?\\s*\\(", Pattern.CASE_INSENSITIVE);
     private static final Pattern LANGUAGE_TOKEN_PATTERN = Pattern.compile(
             "@[A-Za-z0-9_@\\-]+|\\b(?:true|false)\\s*\\(\\s*\\)"
                     + "|\\b(?:true|false|and|or|not|div|mod)\\b",
@@ -143,13 +144,14 @@ public class ConstraintEvaluator {
         if (rawExpression == null || rawExpression.trim().isEmpty()) {
             return "1";
         }
-        return convertConditionals(rawExpression.trim());
+        return convertConditionals(rawExpression.trim(), false);
     }
 
-    private String convertConditionals(String expression) {
+    private String convertConditionals(String expression, boolean usedInCondition) {
         String trimmed = unwrapOuterParentheses(expression.trim());
         if (!startsWithIfKeyword(trimmed)) {
-            return normalizeLiteralBooleans(trimmed);
+            // Only the ODME then/else syntax may introduce a conditional.
+            return NATIVE_CONDITIONAL.matcher(trimmed).find() ? null : normalizeLiteralBooleans(trimmed);
         }
 
         int conditionStart = trimmed.indexOf('(');
@@ -177,14 +179,18 @@ public class ConstraintEvaluator {
         String thenPart = afterThen.substring(0, elseIndex).trim();
         String elsePart = afterThen.substring(elseIndex + 4).trim();
 
-        String convertedCondition = convertConditionals(condition);
-        String convertedThen = convertConditionals(unwrapOuterParentheses(thenPart));
-        String convertedElse = convertConditionals(unwrapOuterParentheses(elsePart));
+        String convertedCondition = convertConditionals(condition, true);
+        String convertedThen = convertConditionals(unwrapOuterParentheses(thenPart), usedInCondition);
+        String convertedElse = convertConditionals(unwrapOuterParentheses(elsePart), usedInCondition);
         if (convertedCondition == null || convertedThen == null || convertedElse == null) {
             return null;
         }
 
-        return "if(" + convertedCondition + ", " + convertedThen + ", " + convertedElse + ")";
+        String guard = "(" + convertedCondition + ")";
+        String result = "((" + guard + " && (" + convertedThen + ")) || ((~" + guard + ") && (" + convertedElse + ")))";
+        // With an undefined guard and two false branches, boolean algebra yields false.
+        // Preserve NaN inside a condition so an enclosing else cannot turn it into acceptance.
+        return usedInCondition ? "(0 * " + guard + " + " + result + ")" : result;
     }
 
     private boolean startsWithIfKeyword(String expression) {

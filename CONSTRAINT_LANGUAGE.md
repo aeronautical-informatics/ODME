@@ -22,7 +22,7 @@ if (@sun > @max_sun) then false() else true()
 if (@a > 0) then (if (@b > 0) then true() else false()) else true()
 ```
 
-The sampler translates expressions to mXparser. Complete words are translated outside
+The sampler evaluates `if` as boolean algebra. It translates expressions to mXparser. Complete words are translated outside
 parameter references, so names such as `@Ordnance`, `@android_mode`, and `@divider` retain their meaning.
 Variables keep the existing exact-name, normalized-name, and unique-suffix resolution rules.
 Unknown or ambiguous references and invalid syntax fail validation before sampling starts.
