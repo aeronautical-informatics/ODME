@@ -403,7 +403,7 @@ public class ScenarioList extends JPanel {
                     return new AutomaticGenerationOptions(prefixField.getText(), samples, seed, advanced.options());
                 } catch (java.text.ParseException error) {
                     JOptionPane.showMessageDialog(frame != null ? frame : Main.frame,
-                            "Attempt limit factor must be a whole number of at least 1.", "Invalid Attempt Limit",
+                            "Enter whole numbers: attempt factor ≥ 1 and both repair limits ≥ 0.", "Invalid Sampling Settings",
                             JOptionPane.ERROR_MESSAGE);
                     continue;
                 } catch (NumberFormatException error) {
@@ -463,6 +463,9 @@ public class ScenarioList extends JPanel {
             message.append("\nFallback: ").append(result.options().fallback().displayName());
             message.append("\nAccepted ").append(result.acceptedSamples()).append(" of ")
                     .append(result.requestedSamples()).append(" requested samples");
+            if (result.samplingReport() != null) {
+                message.append('\n').append(result.samplingReport().repairSummary());
+            }
             int count = result.shortfalls().size();
             if (count > 0) {
                 message.append("\n\n").append(count).append(" combination(s) got fewer samples than requested");

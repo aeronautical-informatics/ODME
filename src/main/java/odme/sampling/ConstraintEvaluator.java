@@ -20,6 +20,10 @@ import java.util.regex.Pattern;
  */
 public class ConstraintEvaluator {
 
+    static {
+        License.iConfirmNonCommercialUse("ODME Project - Clausthal University");
+    }
+
     private static final Pattern TOKEN_PATTERN = Pattern.compile("@([A-Za-z0-9_@\\-]+)");
     private static final Pattern LANGUAGE_TOKEN_PATTERN = Pattern.compile(
             "@[A-Za-z0-9_@\\-]+|\\b(?:true|false)\\s*\\(\\s*\\)"
@@ -39,22 +43,13 @@ public class ConstraintEvaluator {
 
     /** Checks a constraint whose variable references may have been resolved from model metadata. */
     public void validate(String constraint, Set<String> variableNames, String originalConstraint) {
-        Map<String, Double> placeholderValues = new LinkedHashMap<>();
-        for (String variableName : variableNames) {
-            placeholderValues.put(variableName, 0.0);
-        }
-        Expression expression = prepareExpression(constraint, originalConstraint, placeholderValues);
-        if (!expression.checkSyntax()) {
-            throw invalidConstraint(originalConstraint, expression.getErrorMessage().strip());
-        }
+        compile(constraint, originalConstraint, variableNames);
     }
 
     public boolean evaluate(String rawConstraint, Map<String, Double> sampleValues) {
-        License.iConfirmNonCommercialUse("ODME Project - Clausthal University");
-
         Expression expression;
         try {
-            expression = prepareExpression(rawConstraint, rawConstraint, sampleValues);
+            expression = prepareExpression(rawConstraint, rawConstraint, sampleValues).expression();
         } catch (IllegalArgumentException ex) {
             System.err.println(ex.getMessage());
             return false;
@@ -66,7 +61,25 @@ public class ConstraintEvaluator {
         return new IllegalArgumentException("Invalid constraint:\n" + originalConstraint + "\n\n" + reason);
     }
 
-    private Expression prepareExpression(String constraint, String originalConstraint,
+    // Each slice owns its compiled expressions. Repair uses the same resolved references as evaluation.
+    record Compiled(Expression expression, Map<String, Argument> arguments) {
+        boolean matches(Map<String, Double> values) {
+            arguments.forEach((name, argument) -> argument.setArgumentValue(values.get(name)));
+            return expression.calculate() == 1.0;
+        }
+    }
+
+    Compiled compile(String constraint, String original, Set<String> names) {
+        Map<String, Double> placeholders = new LinkedHashMap<>();
+        names.forEach(name -> placeholders.put(name, 0.0));
+        Compiled compiled = prepareExpression(constraint, original, placeholders);
+        if (!compiled.expression().checkSyntax()) {
+            throw invalidConstraint(original, compiled.expression().getErrorMessage().strip());
+        }
+        return compiled;
+    }
+
+    private Compiled prepareExpression(String constraint, String originalConstraint,
                                          Map<String, Double> sampleValues) {
         String formattedConstraint = formatExpression(constraint);
         if (formattedConstraint == null) {
@@ -91,12 +104,12 @@ public class ConstraintEvaluator {
                 alias = "v" + index++;
                 aliasesByResolvedKey.put(resolvedKey, alias);
             }
-            arguments.putIfAbsent(alias, new Argument(alias, sampleValues.get(resolvedKey)));
+            arguments.putIfAbsent(resolvedKey, new Argument(alias, sampleValues.get(resolvedKey)));
             matcher.appendReplacement(rewritten, Matcher.quoteReplacement(alias));
         }
         matcher.appendTail(rewritten);
 
-        return new Expression(rewritten.toString(), arguments.values().toArray(Argument[]::new));
+        return new Compiled(new Expression(rewritten.toString(), arguments.values().toArray(Argument[]::new)), arguments);
     }
 
     private String resolveSampleKey(String tokenBody, Map<String, Double> sampleValues) {

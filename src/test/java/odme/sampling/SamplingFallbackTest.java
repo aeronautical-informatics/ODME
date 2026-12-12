@@ -35,7 +35,9 @@ class SamplingFallbackTest {
         assertEquals(new SamplingOptions(Fallback.SKIP, 200), SamplingOptions.DEFAULT);
         var constrained = model("@x < 0.5");
         var result = sample(constrained, SamplingOptions.DEFAULT);
-        assertEquals(new SamplingReport(100, 50, 50, 100, Fallback.SKIP), result.report());
+        assertEquals(50, result.report().rejected());
+        assertEquals(50, result.report().skipped());
+        assertEquals(List.of(new SamplingReport.Shortfall("Current model", 100, 50)), result.report().shortfalls());
         assertEquals(new SamplingManager(42L).generateSampleRows(constrained, 100, false), result.rows());
         var valid = sample(model(), SamplingOptions.DEFAULT).rows().stream()
                 .filter(row -> Double.parseDouble(row.get("x")) < 0.5).toList();
@@ -51,7 +53,8 @@ class SamplingFallbackTest {
         assertEquals(result, sample(model("@x < 0.5"), options));
         assertEquals(fallback == Fallback.SKIP ? 50 : 100, result.rows().size());
         assertTrue(result.rows().stream().allMatch(row -> Double.parseDouble(row.get("x")) < 0.5));
-        assertEquals(result.report().attempts(), result.report().accepted() + result.report().rejected());
+        assertEquals(result.report().rejected(), result.report().repairedByPairing() + result.report().repairedBySwapping()
+                + result.report().resampled() + result.report().skipped());
         var full = sample(model(), options);
         assertEquals(new SamplingReport(100, 100, 0, 100, fallback), full.report());
         assertEquals(new LatinHypercubeSampler(42L).generateNormalizedSamples(1, 100).stream()
@@ -63,21 +66,20 @@ class SamplingFallbackTest {
     void impossibleConstraintStopsAtExactBudget() {
         assertThrows(IllegalArgumentException.class, () -> new SamplingOptions(Fallback.SKIP, 0));
         var impossible = model("@x > 2");
-        assertEquals(new SamplingReport(100, 0, 100, 100, Fallback.SKIP),
-                sample(impossible, SamplingOptions.DEFAULT).report());
+        assertEquals(100, sample(impossible, new SamplingOptions(Fallback.SKIP, 200, 0, 0)).report().attempts());
         for (int factor : List.of(1, 11)) {
-            int limit = Math.max(1000, factor * 100);
-            var result = sample(impossible, new SamplingOptions(Fallback.RESAMPLE, factor));
+            var result = sample(impossible, new SamplingOptions(Fallback.RESAMPLE, factor, 0, 0));
             assertTrue(result.rows().isEmpty());
-            assertEquals(new SamplingReport(100, 0, limit, limit, Fallback.RESAMPLE), result.report());
+            assertEquals(100L + 100L * factor, result.report().attempts());
+            assertEquals(100, result.report().skipped());
         }
     }
 
     @Test
     void exhaustionKeepsPartialResults() {
-        var result = sample(model("@x < 0.01"), new SamplingOptions(Fallback.RESAMPLE, 1));
+        var result = sample(model("@x < 0.01"), new SamplingOptions(Fallback.RESAMPLE, 1, 0, 0));
         assertTrue(result.rows().size() > 0 && result.rows().size() < 100);
-        assertEquals(1000, result.report().attempts());
+        assertEquals(100 + 99, result.report().attempts());
         assertEquals(result.rows().size(), result.report().accepted());
     }
 

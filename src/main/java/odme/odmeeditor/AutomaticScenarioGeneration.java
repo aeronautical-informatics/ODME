@@ -12,7 +12,8 @@ import odme.core.XmlJTree;
 import odme.jtreetograph.JtreeToGraphSave;
 import odme.sampling.ConstraintEvaluator;
 import odme.sampling.CurrentModelScenarioBuilder;
-import odme.sampling.SamplingManager;
+import odme.sampling.SlicedLatinHypercube;
+import odme.sampling.SamplingReport;
 import odme.sampling.SamplingOptions;
 import odme.sampling.model.Parameter;
 import odme.sampling.model.Scenario;
@@ -146,13 +147,13 @@ public final class AutomaticScenarioGeneration {
         JSONArray scenarioCatalog = loadScenarioCatalog(projectModel.projectDirectory);
         Set<String> existingScenarioNames = loadScenarioNames(scenarioCatalog);
         int nextIndex = nextScenarioIndex(existingScenarioNames, prefix);
-        SamplingManager samplingManager = seed == null ? new SamplingManager() : new SamplingManager(seed);
+        long usedSeed = seed == null ? new java.security.SecureRandom().nextLong() : seed;
         CurrentModelScenarioBuilder samplingBuilder = new CurrentModelScenarioBuilder();
 
         List<String> createdScenarioNames = new ArrayList<>();
         List<DroppedConstraint> droppedConstraints = new ArrayList<>();
-        List<SamplingShortfall> shortfalls = new ArrayList<>();
-        int[] createdCounter = {0};
+        List<PreparedPes> prepared = new ArrayList<>();
+        List<SlicedLatinHypercube.Slice> slices = new ArrayList<>();
 
         forEachCombination(projectModel.root, new ArrayList<>(), new LinkedHashMap<>(), selectedChildren -> {
             GenerationContext generationContext = new GenerationContext(
@@ -168,37 +169,47 @@ public final class AutomaticScenarioGeneration {
                             generationContext.generatedVariables,
                             generationContext.generatedConstraints
                     );
-            List<Map<String, String>> sampleRows =
-                    generateSampleRows(samplingManager, samplingModel, generationContext.generatedVariables,
-                            samplesPerCombination, options);
-            if (sampleRows.size() < samplesPerCombination) {
-                shortfalls.add(new SamplingShortfall(combination, samplesPerCombination, sampleRows.size()));
+            var scenario = samplingModel.scenario();
+            var identities = new LinkedHashMap<String, SlicedLatinHypercube.ParameterId>();
+            for (var binding : samplingModel.bindings()) {
+                var domainPath = generationContext.domainPaths.get(binding.path());
+                identities.put(binding.parameter().getName(),
+                        new SlicedLatinHypercube.ParameterId(domainPath, binding.variableName()));
             }
-            String baseRemarks = combination + skippedConstraintRemarks(dropped);
+            slices.add(new SlicedLatinHypercube.Slice(combination, scenario, scenario.getParameters().stream()
+                    .filter(parameter -> !"distribution".equalsIgnoreCase(parameter.getType())).toList(),
+                    identities, samplesPerCombination));
+            prepared.add(new PreparedPes(generationContext, prunedRoot, samplingModel,
+                    combination + skippedConstraintRemarks(dropped)));
+        });
 
+        var design = SlicedLatinHypercube.generate(slices, options, new java.util.Random(usedSeed));
+        for (int i = 0; i < prepared.size(); i++) {
+            PreparedPes pes = prepared.get(i);
+            var generationContext = pes.context();
+            var sampleRows = design.rows().get(i);
             for (int sampleIndex = 0; sampleIndex < sampleRows.size(); sampleIndex++) {
                 String scenarioName = nextAvailableScenarioName(
                         prefix,
                         existingScenarioNames,
                         projectModel.projectDirectory,
-                        nextIndex + createdCounter[0]
+                        nextIndex + createdScenarioNames.size()
                 );
-                createdCounter[0]++;
 
                 Path scenarioDirectory = projectModel.projectDirectory.resolve(scenarioName);
                 Files.createDirectories(scenarioDirectory);
 
                 Multimap<TreePath, String> sampledVariables =
-                        applySampleValues(generationContext.generatedVariables, samplingModel, sampleRows.get(sampleIndex));
-                writeScenarioFiles(projectModel.projectName, scenarioDirectory, prunedRoot,
+                        applySampleValues(generationContext.generatedVariables, pes.model(), sampleRows.get(sampleIndex));
+                writeScenarioFiles(projectModel.projectName, scenarioDirectory, pes.root(),
                         sampledVariables, generationContext.generatedConstraints, generationContext.generatedBehaviours);
                 appendScenarioRecord(scenarioCatalog, scenarioName,
-                        buildSampleRemarks(baseRemarks, sampleIndex + 1, sampleRows.size()));
+                        buildSampleRemarks(pes.remarks(), sampleIndex + 1, sampleRows.size()));
 
                 existingScenarioNames.add(scenarioName);
                 createdScenarioNames.add(scenarioName);
             }
-        });
+        }
 
         if (!createdScenarioNames.isEmpty()) {
             saveScenarioCatalog(projectModel.projectDirectory, scenarioCatalog);
@@ -209,12 +220,13 @@ public final class AutomaticScenarioGeneration {
                 preview.totalCombinations(),
                 samplesPerCombination,
                 createdScenarioNames,
-                samplingManager.getSeed(),
+                usedSeed,
                 droppedConstraints,
                 Math.toIntExact(preview.projectedScenarioModels(samplesPerCombination)),
                 createdScenarioNames.size(),
                 options,
-                shortfalls
+                design.report().shortfalls().stream().map(s -> new SamplingShortfall(s.combination(), s.requested(), s.accepted())).toList(),
+                design.report()
         );
     }
 
@@ -481,6 +493,9 @@ public final class AutomaticScenarioGeneration {
         if (newParent != null) {
             newParent.add(copy);
         }
+        if (context.metadataBundle.variablesByPath.containsKey(pathKey(oldPath))) {
+            context.domainPaths.put(new TreePath(copy.getPath()), oldPath);
+        }
         copyMetadata(context.metadataBundle.variablesByPath, oldPath, context.generatedVariables, copy);
         copyMetadata(context.metadataBundle.constraintsByPath, oldPath, context.generatedConstraints, copy);
         copyMetadata(context.metadataBundle.behavioursByPath, oldPath, context.generatedBehaviours, copy);
@@ -525,26 +540,8 @@ public final class AutomaticScenarioGeneration {
         }
     }
 
-    private static List<Map<String, String>> generateSampleRows(SamplingManager samplingManager,
-                                                                CurrentModelScenarioBuilder.SamplingModel samplingModel,
-                                                                Multimap<TreePath, String> generatedVariables,
-                                                                int samplesPerCombination, SamplingOptions options) throws Exception {
-        Scenario scenario = samplingModel.scenario();
-        if (generatedVariables.isEmpty() || scenario.getParameters().isEmpty()) {
-            ConstraintEvaluator evaluator = new ConstraintEvaluator();
-            List<String> constraints = normalizedConstraints(scenario);
-            validateConstraints(evaluator, scenario, constraints, Set.of());
-            if (!satisfiesAllConstraints(constraints, Map.of(), evaluator)) {
-                return List.of();
-            }
-            List<Map<String, String>> defaultRows = new ArrayList<>(samplesPerCombination);
-            for (int i = 0; i < samplesPerCombination; i++) {
-                defaultRows.add(new LinkedHashMap<>());
-            }
-            return defaultRows;
-        }
-        return samplingManager.generateSampleRows(scenario, samplesPerCombination, false, options).rows();
-    }
+    private record PreparedPes(GenerationContext context, DefaultMutableTreeNode root,
+                               CurrentModelScenarioBuilder.SamplingModel model, String remarks) {}
 
     static List<Map<String, String>> generateCartesianRows(
             CurrentModelScenarioBuilder.SamplingModel samplingModel,
@@ -1372,7 +1369,16 @@ public final class AutomaticScenarioGeneration {
                                    int requestedSamples,
                                    int acceptedSamples,
                                    SamplingOptions options,
-                                   List<SamplingShortfall> shortfalls) {
+                                   List<SamplingShortfall> shortfalls,
+                                   SamplingReport samplingReport) {
+        public GenerationResult(String projectName, long structuralCombinationCount, int samplesPerCombination,
+                                List<String> createdScenarioNames, Long seed, List<DroppedConstraint> droppedConstraints,
+                                int requestedSamples, int acceptedSamples, SamplingOptions options,
+                                List<SamplingShortfall> shortfalls) {
+            this(projectName, structuralCombinationCount, samplesPerCombination, createdScenarioNames, seed,
+                    droppedConstraints, requestedSamples, acceptedSamples, options, shortfalls, null);
+        }
+
         public GenerationResult {
             droppedConstraints = List.copyOf(droppedConstraints);
             shortfalls = List.copyOf(shortfalls);
@@ -1427,6 +1433,7 @@ public final class AutomaticScenarioGeneration {
     private static final class GenerationContext {
         private final MetadataBundle metadataBundle;
         private final Map<String, String> selectedChildrenBySpecPath;
+        private final Map<TreePath, List<String>> domainPaths = new LinkedHashMap<>();
         private final Multimap<TreePath, String> generatedVariables = LinkedListMultimap.create();
         private final Multimap<TreePath, String> generatedConstraints = LinkedListMultimap.create();
         private final Multimap<TreePath, String> generatedBehaviours = LinkedListMultimap.create();
