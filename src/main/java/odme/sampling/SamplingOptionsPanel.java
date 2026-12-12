@@ -21,6 +21,15 @@ public final class SamplingOptionsPanel extends JPanel {
     private final JSpinner factor = new JSpinner(new SpinnerNumberModel(
             SamplingOptions.DEFAULT.attemptFactor(), 1, Integer.MAX_VALUE, 1));
 
+    private final JSpinner rounds = repairSpinner(SamplingOptions.DEFAULT.repairRounds());
+    private final JSpinner swaps = repairSpinner(SamplingOptions.DEFAULT.swapAttempts());
+
+    private static JSpinner repairSpinner(int defaultValue) {
+        JSpinner spinner = new JSpinner(new SpinnerNumberModel(defaultValue, 0, Integer.MAX_VALUE, 1));
+        ((JSpinner.NumberEditor) spinner.getEditor()).getTextField().setFocusLostBehavior(JFormattedTextField.PERSIST);
+        return spinner;
+    }
+
     public SamplingOptionsPanel() {
         super(new BorderLayout(0, 4));
         JPanel fields = new JPanel(new GridLayout(0, 2, 8, 4));
@@ -33,7 +42,11 @@ public final class SamplingOptionsPanel extends JPanel {
         fields.add(fallback);
         fields.add(factorLabel);
         fields.add(factor);
-        factor.setToolTipText("Maximum attempts per combination: the larger of 1,000 and factor × requested samples.");
+        fields.add(new JLabel("Re-pairing rounds (T)"));
+        fields.add(rounds);
+        fields.add(new JLabel("Swap attempts per rejected sample (R)"));
+        fields.add(swaps);
+        factor.setToolTipText("Maximum fallback redraws per sample still infeasible after repair.");
         fields.setVisible(false);
         add(advanced, BorderLayout.NORTH);
         add(fields, BorderLayout.CENTER);
@@ -52,11 +65,15 @@ public final class SamplingOptionsPanel extends JPanel {
         if (fallback.getSelectedIndex() == 1) {
             factor.commitEdit();
         }
+        rounds.commitEdit();
+        swaps.commitEdit();
         return new SamplingOptions(fallback.getSelectedIndex() == 0 ? Fallback.SKIP : Fallback.RESAMPLE,
-                (Integer) factor.getValue());
+                (Integer) factor.getValue(), (Integer) rounds.getValue(), (Integer) swaps.getValue());
     }
 
     public void setControlsEnabled(boolean enabled) {
+        rounds.setEnabled(enabled);
+        swaps.setEnabled(enabled);
         advanced.setEnabled(enabled);
         fallback.setEnabled(enabled);
         updateFactor();

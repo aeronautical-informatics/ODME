@@ -184,8 +184,8 @@ public class GenerateSamplesPanel extends JPanel {
             try {
                 options = advanced.options();
             } catch (java.text.ParseException error) {
-                JOptionPane.showMessageDialog(this, "Attempt limit factor must be a whole number of at least 1.",
-                        "Invalid Attempt Limit", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, "Enter whole numbers: attempt factor ≥ 1 and both repair limits ≥ 0.",
+                        "Invalid Sampling Settings", JOptionPane.ERROR_MESSAGE);
                 return;
             }
             setControlsEnabled(false);
@@ -203,7 +203,7 @@ public class GenerateSamplesPanel extends JPanel {
                         SamplingReport report = result.report();
                         return "Fallback: " + report.fallback().displayName()
                                 + "\nAccepted " + report.accepted() + " of " + report.requested() + " requested samples"
-                                + "\nSeed: " + samplingManager.getSeed();
+                                + "\n" + report.repairSummary() + "\nSeed: " + samplingManager.getSeed();
                     },
                     message -> {
                         setControlsEnabled(true);
