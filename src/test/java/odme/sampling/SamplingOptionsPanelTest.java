@@ -13,6 +13,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SamplingOptionsPanelTest {
     @Test
+    void defaultsMatchAlgorithmOneExperiments() {
+        assertEquals(4, SamplingOptions.DEFAULT_REPAIR_ROUNDS);
+        assertEquals(1000, SamplingOptions.DEFAULT_SWAP_ATTEMPTS);
+        var expected = new SamplingOptions(Fallback.SKIP, 200,
+                SamplingOptions.DEFAULT_REPAIR_ROUNDS, SamplingOptions.DEFAULT_SWAP_ATTEMPTS);
+        assertEquals(expected, SamplingOptions.DEFAULT);
+        assertEquals(expected, new SamplingOptions(Fallback.SKIP, 200));
+    }
+
+    @Test
+    void advancedDisplaysDefaultRepairLimits() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new SamplingOptionsPanel();
+            ((JToggleButton) panel.getComponent(0)).doClick();
+            var fields = (JPanel) panel.getComponent(1);
+            assertTrue(fields.isVisible());
+            assertEquals(SamplingOptions.DEFAULT_REPAIR_ROUNDS, ((JSpinner) fields.getComponent(5)).getValue());
+            assertEquals(SamplingOptions.DEFAULT_SWAP_ATTEMPTS, ((JSpinner) fields.getComponent(7)).getValue());
+        });
+    }
+
+    @Test
     void advancedStartsCollapsedAndOnlyResampleUsesTheFactor() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var panel = new SamplingOptionsPanel();

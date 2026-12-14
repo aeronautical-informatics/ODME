@@ -39,6 +39,23 @@ class SlicedLatinHypercubeTest {
     }
 
     @Test
+    void explicitRepairLimitsReproduceThePreviousSeededDesign() {
+        var input = slice("P", 5, List.of("@x < @y"), "x", "y");
+        var options = new SamplingOptions(Fallback.SKIP, 200, 10, 100);
+        var result = SlicedLatinHypercube.generate(List.of(input), options, new Random(7));
+
+        // Captured on 713556e before the default repair limits changed.
+        assertEquals(List.of(
+                Map.of("x", "0.2267541142181182", "y", "0.2724429369844727"),
+                Map.of("x", "0.7216497776331033", "y", "0.7224440009773561"),
+                Map.of("x", "0.9416354315553594", "y", "0.9569519661130522"),
+                Map.of("x", "0.47038295552926135", "y", "0.517793559124047"),
+                Map.of("x", "0.11875409345377316", "y", "0.18824052053837687")), result.rows().get(0));
+        assertEquals(2, result.report().repairedByPairing());
+        assertEquals(1, result.report().repairedBySwapping());
+    }
+
+    @Test
     void fullDesignAndEachSliceAreLatinHypercubesIncludingSparseParameters() {
         var slices = new ArrayList<Slice>();
         for (int i = 0; i < 4; i++) {
