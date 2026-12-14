@@ -4,6 +4,7 @@ import odme.sampling.model.Parameter;
 import odme.sampling.model.Scenario;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -46,28 +47,54 @@ public final class SlicedLatinHypercube {
         }
     }
 
+    /** Constraint positions are local to a slice, including its resolved parameter names. */
+    private static final class Constraints {
+        final List<ConstraintEvaluator.Compiled> compiled;
+        final BitSet all = new BitSet();
+        final Map<String, BitSet> byName = new LinkedHashMap<>();
+
+        Constraints(List<ConstraintEvaluator.Compiled> compiled) {
+            this.compiled = compiled;
+            all.set(0, compiled.size());
+            for (int i = 0; i < compiled.size(); i++) {
+                for (String name : compiled.get(i).arguments().keySet()) {
+                    byName.computeIfAbsent(name, ignored -> new BitSet()).set(i);
+                }
+            }
+        }
+    }
+
     private static final class Point {
         final SampleValues values = new SampleValues();
         final Map<String, Cell> cells = new LinkedHashMap<>();
-        final List<ConstraintEvaluator.Compiled> constraints;
-        final Set<String> broken = new LinkedHashSet<>();
+        final Constraints constraints;
+        final boolean[] satisfied;
         final int index;
-        boolean feasible;
 
-        Point(List<ConstraintEvaluator.Compiled> constraints, int index) {
+        Point(Constraints constraints, int index) {
             this.constraints = constraints;
+            this.satisfied = new boolean[constraints.compiled.size()];
             this.index = index;
         }
 
-        void evaluate() {
-            feasible = true;
-            broken.clear();
-            for (var constraint : constraints) {
-                if (!constraint.matches(values.numeric)) {
-                    feasible = false;
-                    broken.addAll(constraint.arguments().keySet());
+        boolean feasible() {
+            for (boolean result : satisfied) {
+                if (!result) {
+                    return false;
                 }
             }
+            return true;
+        }
+
+        Set<String> broken() {
+            // Preserve expression and argument order for seeded dimension selection and resampling.
+            Set<String> names = new LinkedHashSet<>();
+            for (int i = 0; i < satisfied.length; i++) {
+                if (!satisfied[i]) {
+                    names.addAll(constraints.compiled.get(i).arguments().keySet());
+                }
+            }
+            return names;
         }
     }
 
@@ -111,6 +138,7 @@ public final class SlicedLatinHypercube {
         final Parameter parameter;
         final Column column;
         final List<Cell> slice;
+        final BitSet affected;
         int stratum;
         double jitter;
 
@@ -119,6 +147,7 @@ public final class SlicedLatinHypercube {
             this.parameter = parameter;
             this.column = column;
             this.slice = slice;
+            this.affected = point.constraints.byName.getOrDefault(parameter.getName(), NO_CONSTRAINTS);
         }
 
         void assign(int next) {
@@ -134,6 +163,16 @@ public final class SlicedLatinHypercube {
         void map(Random random) {
             double u = (stratum + jitter) / column.owners.length;
             point.values.map(parameter, Math.min(u, Math.nextDown(1.0)), random);
+        }
+
+        SavedCell save() {
+            String name = parameter.getName();
+            boolean[] results = new boolean[affected.cardinality()];
+            int next = 0;
+            for (int i = affected.nextSetBit(0); i >= 0; i = affected.nextSetBit(i + 1)) {
+                results[next++] = point.satisfied[i];
+            }
+            return new SavedCell(this, stratum, point.values.csv.get(name), point.values.numeric.get(name), results);
         }
 
         Cell partner(Random random) {
@@ -154,6 +193,24 @@ public final class SlicedLatinHypercube {
         }
     }
 
+    // Only stratified cells swap. Their mapping is deterministic and jitter stays with the cell.
+    private record SavedCell(Cell cell, int stratum, String csv, Double numeric, boolean[] results) {
+        void restore() {
+            cell.assign(stratum);
+            String name = cell.parameter.getName();
+            cell.point.values.csv.put(name, csv);
+            if (numeric != null) {
+                cell.point.values.numeric.put(name, numeric);
+            }
+            int next = 0;
+            for (int i = cell.affected.nextSetBit(0); i >= 0; i = cell.affected.nextSetBit(i + 1)) {
+                cell.point.satisfied[i] = results[next++];
+            }
+        }
+    }
+
+    private static final BitSet NO_CONSTRAINTS = new BitSet();
+    private final boolean incremental;
     private final Random random;
     private final SamplingOptions options;
     private final Map<ParameterId, Column> columns = new LinkedHashMap<>();
@@ -161,13 +218,19 @@ public final class SlicedLatinHypercube {
     private final List<Map<String, Parameter>> parameters = new ArrayList<>();
     private long evaluations;
 
-    private SlicedLatinHypercube(SamplingOptions options, Random random) {
+    private SlicedLatinHypercube(SamplingOptions options, Random random, boolean incremental) {
+        this.incremental = incremental;
         this.random = Objects.requireNonNull(random);
         this.options = Objects.requireNonNull(options);
     }
 
     public static Result generate(List<Slice> inputs, SamplingOptions options, Random random) {
-        return new SlicedLatinHypercube(options, random).run(inputs);
+        return generate(inputs, options, random, true);
+    }
+
+    // Package-private reference mode for seeded comparisons against full evaluation.
+    static Result generate(List<Slice> inputs, SamplingOptions options, Random random, boolean incremental) {
+        return new SlicedLatinHypercube(options, random, incremental).run(inputs);
     }
 
     private Result run(List<Slice> inputs) {
@@ -181,16 +244,7 @@ public final class SlicedLatinHypercube {
         for (Column column : columns.values()) {
             column.design(k, random);
         }
-        for (int i = 0; i < slices.size(); i++) {
-            for (Point point : slices.get(i)) {
-                for (Parameter parameter : parameters.get(i).values()) {
-                    if (!point.cells.containsKey(parameter.getName())) {
-                        point.values.map(parameter, 0, random);
-                    }
-                }
-                evaluate(point);
-            }
-        }
+        evaluateDesign();
         int rejected = failures();
         int remaining = rejected;
         for (int t = 0; t < options.repairRounds() && remaining > 0; t++) {
@@ -212,7 +266,7 @@ public final class SlicedLatinHypercube {
         List<SamplingReport.Shortfall> shortfalls = new ArrayList<>();
         int accepted = 0;
         for (int i = 0; i < slices.size(); i++) {
-            var rows = slices.get(i).stream().filter(point -> point.feasible)
+            var rows = slices.get(i).stream().filter(Point::feasible)
                     .map(point -> point.values.csv).toList();
             output.add(rows);
             accepted += rows.size();
@@ -242,9 +296,10 @@ public final class SlicedLatinHypercube {
         for (String expression : input.constraints()) {
             constraints.add(evaluator.compile(expression, input.sourceTexts().getOrDefault(expression, expression), numeric));
         }
+        Constraints index = new Constraints(constraints);
         List<Point> points = new ArrayList<>(input.size());
         for (int i = 0; i < input.size(); i++) {
-            points.add(new Point(constraints, i));
+            points.add(new Point(index, i));
         }
         slices.add(points);
         for (Parameter parameter : input.parameters()) {
@@ -263,18 +318,36 @@ public final class SlicedLatinHypercube {
         }
     }
 
-    private void evaluate(Point point) {
-        point.evaluate();
-        evaluations++;
+    private void evaluateDesign() {
+        for (int i = 0; i < slices.size(); i++) {
+            for (Point point : slices.get(i)) {
+                for (Parameter parameter : parameters.get(i).values()) {
+                    if (!point.cells.containsKey(parameter.getName())) {
+                        point.values.map(parameter, 0, random);
+                    }
+                }
+                if (point.constraints.all.isEmpty()) {
+                    evaluations++; // An unconstrained row has one implicit acceptance check.
+                }
+                evaluate(point, point.constraints.all);
+            }
+        }
+    }
+
+    private void evaluate(Point point, BitSet selected) {
+        for (int i = selected.nextSetBit(0); i >= 0; i = selected.nextSetBit(i + 1)) {
+            point.satisfied[i] = point.constraints.compiled.get(i).matches(point.values.numeric);
+            evaluations++;
+        }
     }
 
     private int failures() {
-        return (int) slices.stream().flatMap(List::stream).filter(point -> !point.feasible).count();
+        return (int) slices.stream().flatMap(List::stream).filter(point -> !point.feasible()).count();
     }
 
     private void repairPairings() {
         for (List<Point> slice : slices) {
-            List<Point> rejected = slice.stream().filter(point -> !point.feasible).toList();
+            List<Point> rejected = slice.stream().filter(point -> !point.feasible()).toList();
             if (rejected.isEmpty()) {
                 continue;
             }
@@ -293,31 +366,52 @@ public final class SlicedLatinHypercube {
                 for (Cell cell : point.cells.values()) {
                     cell.redraw(random);
                 }
-                evaluate(point);
+                evaluate(point, point.constraints.all);
             }
         }
     }
 
     private void repairBySwapping(Point point) {
-        for (int r = 0; !point.feasible && r < options.swapAttempts(); r++) {
-            var dimensions = point.broken.stream().map(point.cells::get).filter(Objects::nonNull).toList();
-            if (dimensions.isEmpty()) {
-                return;
-            }
+        if (point.feasible() || options.swapAttempts() == 0) {
+            return;
+        }
+        // Every unsuccessful attempt restores the same broken dimensions in the same order.
+        var dimensions = point.broken().stream().map(point.cells::get).filter(Objects::nonNull).toList();
+        if (dimensions.isEmpty()) {
+            return;
+        }
+        for (int r = 0; r < options.swapAttempts() && !point.feasible(); r++) {
             Cell first = dimensions.get(random.nextInt(dimensions.size()));
             Cell second = first.partner(random);
             if (second == null) {
                 continue;
             }
-            swap(first, second);
-            evaluate(point);
-            evaluate(second.point);
-            if (!point.feasible || !second.point.feasible) {
-                swap(first, second);
-                evaluate(point);
-                evaluate(second.point);
+            if (!incremental) {
+                swapAndEvaluateBoth(first, second);
+                if (!point.feasible() || !second.point.feasible()) {
+                    swapAndEvaluateBoth(first, second);
+                }
+                continue;
             }
+            SavedCell beforeFirst = first.save();
+            SavedCell beforeSecond = second.save();
+            swap(first, second);
+            evaluate(point, first.affected);
+            if (point.feasible()) {
+                evaluate(second.point, second.affected);
+                if (second.point.feasible()) {
+                    return;
+                }
+            }
+            beforeFirst.restore();
+            beforeSecond.restore();
         }
+    }
+
+    private void swapAndEvaluateBoth(Cell first, Cell second) {
+        swap(first, second);
+        evaluate(first.point, first.point.constraints.all);
+        evaluate(second.point, second.point.constraints.all);
     }
 
     private void swap(Cell first, Cell second) {
@@ -331,11 +425,13 @@ public final class SlicedLatinHypercube {
     private void resample() {
         for (int i = 0; i < slices.size(); i++) {
             for (Point point : slices.get(i)) {
-                for (int attempt = 0; !point.feasible && attempt < options.attemptFactor(); attempt++) {
-                    for (String name : point.broken) {
+                for (int attempt = 0; !point.feasible() && attempt < options.attemptFactor(); attempt++) {
+                    BitSet affected = new BitSet();
+                    for (String name : point.broken()) {
                         point.values.map(parameters.get(i).get(name), random.nextDouble(), random);
+                        affected.or(point.constraints.byName.get(name));
                     }
-                    evaluate(point);
+                    evaluate(point, incremental ? affected : point.constraints.all);
                 }
             }
         }
