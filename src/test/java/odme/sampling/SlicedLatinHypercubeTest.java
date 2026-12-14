@@ -38,6 +38,71 @@ class SlicedLatinHypercubeTest {
         return (int) (Double.parseDouble(row.get(name)) * count);
     }
 
+    @ParameterizedTest
+    @EnumSource(Fallback.class)
+    void incrementalRepairMatchesFullEvaluation(Fallback fallback) {
+        var slices = new ArrayList<Slice>();
+        var constraints = List.of("@a < 0.6", "@b < @c", "if (@d > 0.5) then (@e < @f) else true");
+        for (int i = 0; i < 10; i++) {
+            slices.add(slice("P" + i, 20, constraints, "a", "b", "c", "d", "e", "f"));
+        }
+        var options = new SamplingOptions(fallback, 200, 4, 20);
+        var referenceRandom = new Random(42);
+        var random = new Random(42);
+        var full = SlicedLatinHypercube.generate(slices, options, referenceRandom, false);
+        var incremental = SlicedLatinHypercube.generate(slices, options, random);
+
+        assertEquals(full.rows(), incremental.rows());
+        assertEquals(referenceRandom.nextLong(), random.nextLong());
+        var expected = full.report();
+        var actual = incremental.report();
+        assertEquals(expected.rejected(), actual.rejected());
+        assertEquals(expected.repairedByPairing(), actual.repairedByPairing());
+        assertEquals(expected.repairedBySwapping(), actual.repairedBySwapping());
+        assertEquals(expected.resampled(), actual.resampled());
+        assertEquals(expected.skipped(), actual.skipped());
+        assertEquals(expected.shortfalls(), actual.shortfalls());
+        assertTrue(actual.repairedByPairing() > 0 && actual.repairedBySwapping() > 0);
+        assertTrue(fallback == Fallback.SKIP ? actual.skipped() > 0 : actual.resampled() > 0);
+        assertTrue(actual.attempts() < expected.attempts());
+    }
+
+    @Test
+    void oneSwapChecksOnlyTheAffectedConstraintOnEachPointAndUndoCostsNothing() {
+        var constraints = new ArrayList<String>();
+        constraints.add("@x < 0.5");
+        for (int i = 1; i < 10; i++) {
+            constraints.add("@y < " + i);
+        }
+        var input = List.of(slice("P", 2, constraints, "x", "y"));
+        var before = SlicedLatinHypercube.generate(input, new SamplingOptions(Fallback.SKIP, 1, 0, 0), new Random(7));
+        var after = SlicedLatinHypercube.generate(input, new SamplingOptions(Fallback.SKIP, 1, 0, 1), new Random(7));
+
+        // Exactly one high x tries the only low x. The partner fails, so both cells must be restored.
+        assertEquals(1, after.report().rejected());
+        assertEquals(before.rows(), after.rows());
+        assertEquals(20, before.report().attempts());
+        assertEquals(22, after.report().attempts());
+    }
+
+    @Test
+    void infeasibleFirstPointSkipsPartnerEvaluation() {
+        var inputs = List.of(slice("one", 1, List.of("@x > 2"), "x"),
+                slice("two", 1, List.of("@x >= 0"), "x"));
+        var result = SlicedLatinHypercube.generate(inputs, new SamplingOptions(Fallback.SKIP, 1, 0, 1), new Random(7));
+        assertEquals(1, result.report().accepted());
+        assertEquals(3, result.report().attempts());
+    }
+
+    @Test
+    void resampleChecksTheUnionOfAffectedConstraintsOnce() {
+        var input = slice("P", 1, List.of("@x + @y > 2", "@x >= 0", "@z >= 0"), "x", "y", "z");
+        var options = new SamplingOptions(Fallback.RESAMPLE, 1, 0, 0);
+        var result = SlicedLatinHypercube.generate(List.of(input), options, new Random(7));
+        assertEquals(1, result.report().skipped());
+        assertEquals(3 + 2, result.report().attempts());
+    }
+
     @Test
     void explicitRepairLimitsReproduceThePreviousSeededDesign() {
         var input = slice("P", 5, List.of("@x < @y"), "x", "y");

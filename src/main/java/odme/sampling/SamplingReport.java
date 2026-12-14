@@ -2,7 +2,10 @@ package odme.sampling;
 
 import java.util.List;
 
-/** Rejected counts initial failures. Attempts counts sample evaluations, including both swap partners. */
+/**
+ * Rejected counts initial failures. Attempts counts individual constraint evaluations across
+ * design, repair and fallback. An unconstrained row counts as one implicit acceptance check.
+ */
 public record SamplingReport(int requested, int accepted, int rejected, long attempts, Fallback fallback,
                              int repairedByPairing, int repairedBySwapping, int resampled, int skipped,
                              List<Shortfall> shortfalls) {
