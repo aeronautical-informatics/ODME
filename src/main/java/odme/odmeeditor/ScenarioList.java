@@ -787,7 +787,7 @@ public class ScenarioList extends JPanel {
 
             ODMEEditor.graphWindow.setTitle(scenarioName);
             ODMEEditor.changePruneColor();
-            ODMEEditor.updateState();
+            if (!ODMEEditor.updateState()) return;
             XmlUtils.showViewer(
                     EditorContext.getInstance().getFileLocation(),
                     EditorContext.getInstance().getProjName(),

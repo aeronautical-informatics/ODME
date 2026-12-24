@@ -13,6 +13,10 @@ import static odme.jtreetograph.JtreeToGraphGeneral.childNodes;
 import static odme.jtreetograph.JtreeToGraphVariables.*;
 import static odme.behaviour.BehaviourToTree.selectedScenario;
 
+import java.nio.file.Path;
+import java.util.function.Function;
+import org.w3c.dom.Element;
+import javax.xml.transform.stream.StreamResult;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.logging.Level;
@@ -252,57 +256,22 @@ public class JtreeToGraphConvert {
         }
     }
     
+    private static void writeTree(String filename, Function<Document, Element> tree) {
+        Path path = Path.of(EditorContext.getInstance().getWorkingDir(), filename);
+        JtreeToGraphSave.writeProjectFile(path, out -> {
+            var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+            var start = doc.createElement("start");
+            doc.appendChild(start);
+            start.appendChild(tree.apply(doc));
+            JtreeToGraphSave.transform(doc, new StreamResult(out));
+        });
+    }
+
     public static void graphToXML() {
-        // for sub tree generation i can use that
-        // graph.getChildVertices(graph.getDefaultParent()) later
-
-        Object[] cells = graph.getChildVertices(graph.getDefaultParent());
-        mxCell rootcell = null;
-
-        Object cell = graph.getDefaultParent();
-        mxCell ce = (mxCell)cell;
-//        System.out.println("graph.getDefaultParent() = " + ce.getId());
-
-        for (Object c : cells) {
-            mxCell cell2 = (mxCell) c; // casting
-            if (cell2.isVertex()) {
-                String val = cell2.getId();
-                if (val.equals("rootnode")) {
-                    rootcell = cell2;
-                }
-            }
-        }
-
-        Document calendarDOMDoc = null;
-        try {
-            DOMImplementation domImpl =
-                    DocumentBuilderFactory.newInstance().newDocumentBuilder().getDOMImplementation();
-
-            calendarDOMDoc = domImpl.createDocument(null, "start", null);
-
-        } 
-        catch (ParserConfigurationException e1) {
-            e1.printStackTrace(System.err);
-        } 
-        catch (DOMException e2) {
-            e2.printStackTrace(System.err);
-        }
-
-        calendarDOMDoc.getDocumentElement().appendChild(childNodes(calendarDOMDoc, rootcell));
-
-        try {
-            String path = EditorContext.getInstance().getWorkingDir() + "/graphxml.xml";
-
-            JtreeToGraphSave.saveToXMLFile(calendarDOMDoc, path);
-        } 
-        catch (TransformerException ex) {
-            Logger.getLogger(ODMEEditor.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
+        writeTree("graphxml.xml", doc -> childNodes(doc, JtreeToGraphGeneral.getRootNode()));
         JtreeToGraphModify.modifyXmlOutput();
     }
 
-    //check it later now i comment it and use previous code
     public static void behaviourGraphToXML() {
 
         Object[] cells = benhaviourGraph.getChildVertices(benhaviourGraph.getDefaultParent());
@@ -358,72 +327,13 @@ public class JtreeToGraphConvert {
 
 
     public static void graphToXMLWithUniformity() {
-        // for sub tree generation i can use that
-        // graph.getChildVertices(graph.getDefaultParent()) later
-        Object[] cells = graph.getChildVertices(graph.getDefaultParent());
-        mxCell rootcell = null;
-
-        for (Object c : cells) {
-            mxCell cell2 = (mxCell) c; // casting
-            if (cell2.isVertex()) {
-                String val = cell2.getId();
-                if (val.equals("rootnode")) {
-                    rootcell = cell2;
-                }
-            }
-        }
-
-        Document calendarDOMDoc = null;
-        try {
-            DOMImplementation domImpl =
-                    DocumentBuilderFactory.newInstance().newDocumentBuilder().getDOMImplementation();
-
-            calendarDOMDoc = domImpl.createDocument(null, "start", null);
-
-        } catch (ParserConfigurationException e1) {
-            e1.printStackTrace(System.err);
-        } catch (DOMException e2) {
-            e2.printStackTrace(System.err);
-        }
-
-        calendarDOMDoc.getDocumentElement().appendChild(JtreeToGraphGeneral.childNodesWithUniformity(calendarDOMDoc, rootcell));
-
-        try {
-            String path = EditorContext.getInstance().getWorkingDir() + "/graphxmluniformity.xml";
-            JtreeToGraphSave.saveToXMLFile(calendarDOMDoc, path);
-        } 
-        catch (TransformerException ex) {
-            Logger.getLogger(ODMEEditor.class.getName()).log(Level.SEVERE, null, ex);
-        }
-        JtreeToGraphModify.modifyXmlOutput();
-    }  
-    
- // For saving and retrieving graph and tree now i am not using this, but now i
-    // will use this for.
-    // For Retrieving project tree this below function is using
-    public static void convertTreeToXML() {
-        TreeNode thisTreeNode = (TreeNode) ODMEEditor.projectPanel.projectTree.getModel().getRoot();
-        Document calendarDOMDoc = null;
-        try {
-            DOMImplementation domImpl =
-                    DocumentBuilderFactory.newInstance().newDocumentBuilder().getDOMImplementation();
-            calendarDOMDoc = domImpl.createDocument(null, "start", null);
-        } 
-        catch (ParserConfigurationException e1) {
-            e1.printStackTrace(System.err);
-        } 
-        catch (DOMException e2) {
-            e2.printStackTrace(System.err);
-        }
-        calendarDOMDoc.getDocumentElement().appendChild(JtreeToGraphSave.saveAllTreeNodes(calendarDOMDoc, thisTreeNode));
-        try {
-            JtreeToGraphSave.saveToXMLFile(calendarDOMDoc, EditorContext.getInstance().getWorkingDir() + "/projectTree.xml");
-
-        } 
-        catch (TransformerException ex) {
-            Logger.getLogger(ODMEEditor.class.getName()).log(Level.SEVERE, null, ex);
-        }
-        JtreeToGraphModify.modifyXmlOutputSES();
+        writeTree("graphxmluniformity.xml", doc ->
+                JtreeToGraphGeneral.childNodesWithUniformity(doc, JtreeToGraphGeneral.getRootNode()));
     }
 
+    public static void convertTreeToXML() {
+        writeTree("projectTree.xml", doc -> JtreeToGraphSave.saveAllTreeNodes(doc,
+                (TreeNode) ODMEEditor.projectPanel.projectTree.getModel().getRoot()));
+        JtreeToGraphModify.modifyXmlOutputSES();
+    }
 }

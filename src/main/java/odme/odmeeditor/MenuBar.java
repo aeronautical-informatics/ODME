@@ -35,11 +35,11 @@ public class MenuBar {
 	
 	public MenuBar(JFrame frame) {
 		menuBar = new JMenuBar();
-        frame.setJMenuBar(menuBar);
+        if (frame != null) frame.setJMenuBar(menuBar);
 		mainFrame = frame;
     }
 	
-	public void show() {
+	public JMenuBar show() {
 		// File Menu
 		final String[] items_file =  {"Save"       , "Save As"    , "Save as PNG" , null, "Exit"       };
 		final int[] keyevents_file = {KeyEvent.VK_S, KeyEvent.VK_A, 0             , 0   , KeyEvent.VK_X};
@@ -106,8 +106,7 @@ public class MenuBar {
 		final String[] images_help = {"manual_icon", "about_icon"  };
 						
 		addMenu("Help", KeyEvent.VK_H, items_help, keyevents_help, keys_help, images_help);
-
-
+		return menuBar;
 	}
 
 	private void addMenu(String name, int key_event, String[] items, int[] keyevents, String[] keys, String[] images) {

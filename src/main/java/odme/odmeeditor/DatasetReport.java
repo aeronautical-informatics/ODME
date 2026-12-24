@@ -121,6 +121,21 @@ final class DatasetReport {
     List<Check> checks() { return checks; }
     String result() { return checks.stream().anyMatch(Check::failed) ? "fail" : "pass"; }
 
+    String header() {
+        long failed = checks.stream().filter(Check::failed).count();
+        long skipped = checks.stream().filter(c -> "not applicable".equals(c.result())).count();
+        String text = failed == 0 ? "Pass" : "Fail";
+        long count = failed == 0 ? skipped : failed;
+        if (count > 0) {
+            text += " \u00b7 " + count + (count == 1 ? " check" : " checks")
+                    + (failed == 0 ? " not applicable" : " failed");
+        }
+        if (!groups.containsKey(TRAINING)) {
+            text += " \u00b7 No dataset named Training";
+        }
+        return text;
+    }
+
     private ObjectNode settings() throws IOException {
         Path path = project.resolve("datasets.json");
         if (Files.notExists(path)) {
