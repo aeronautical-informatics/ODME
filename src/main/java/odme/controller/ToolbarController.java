@@ -7,11 +7,8 @@ import javax.swing.undo.CannotUndoException;
 import odme.core.EditorContext;
 import odme.core.FileConvertion;
 import odme.jtreetograph.JtreeToGraphAdd;
-import odme.jtreetograph.JtreeToGraphConvert;
 import odme.jtreetograph.JtreeToGraphGeneral;
-import odme.jtreetograph.JtreeToGraphModify;
 import odme.odmeeditor.Console;
-import odme.odmeeditor.Main;
 import odme.odmeeditor.ODMEEditor;
 import odme.odmeeditor.XmlUtils;
 import xml.schema.TypeInfoWriter;
@@ -40,7 +37,7 @@ public class ToolbarController {
                 deleteNode();
                 break;
             case "Save Graph":
-                saveGraph();
+                ODMEEditor.saveFunc();
                 break;
             case "Undo":
                 undo();
@@ -82,15 +79,6 @@ public class ToolbarController {
     
     private void deleteNode(){
         EditorContext.getInstance().setNodeAddDetector("delete");
-    }
-    
-    private void saveGraph(){
-        ODMEEditor.treePanel.saveTreeModel();
-        JtreeToGraphConvert.convertTreeToXML();
-        JtreeToGraphConvert.graphToXML();
-        JtreeToGraphConvert.graphToXMLWithUniformity();
-        JOptionPane.showMessageDialog(Main.frame, "Saved Successfully.", "Save",
-                JOptionPane.INFORMATION_MESSAGE);
     }
     
     private void undo(){
@@ -135,17 +123,13 @@ public class ToolbarController {
         FileConvertion fileConversion = new FileConvertion();
         Console.consoleText.setText(">>");
 
-        ODMEEditor.saveChanges();
+        if (!ODMEEditor.saveChanges()) return;
         
         String path = EditorContext.getInstance().getWorkingDir() + "/ses.xsd";
         
         fileConversion.createSES(path);
         
-        fileConversion.modifyXmlOutputForXSD(); 
-        JtreeToGraphConvert.rootToEndNodeSequenceSolve();
-        JtreeToGraphConvert.rootToEndNodeVariable();
-        JtreeToGraphModify.modifyXmlOutputFixForSameNameNode();
-        JtreeToGraphGeneral.xmlOutputForXSD();
+        if (!ODMEEditor.prepareXml(true, false)) return;
         JtreeToGraphAdd.addconstraintToSESStructure();
         ODMEEditor.sesValidationControl = 1;
         TypeInfoWriter.validateXML();

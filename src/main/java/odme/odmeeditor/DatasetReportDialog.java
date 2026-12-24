@@ -128,9 +128,8 @@ final class DatasetReportDialog extends JDialog {
     }
 
     private void refresh() {
-        long failed = report.checks().stream().filter(DatasetReport.Check::failed).count();
-        status.setText(failed == 0 ? "Pass" : "Fail  \u00b7  " + failed + (failed == 1 ? " check failed" : " checks failed"));
-        status.setForeground(failed == 0 ? PASS : FAIL);
+        status.setText(report.header());
+        status.setForeground("pass".equals(report.result()) ? PASS : FAIL);
         heldOut.setListData(report.heldOut().toArray(String[]::new));
         remove.setEnabled(false);
         available.removeAllItems();

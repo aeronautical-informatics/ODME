@@ -460,47 +460,35 @@ public class DynamicTree extends JPanel implements MouseListener {
         return childNode;
     }
 
+    public void useWorkingDirectory() {
+        var context = EditorContext.getInstance();
+        String base = context.getWorkingDir() + "/" + context.getProjName();
+        ssdFileVar = new File(base + ".ssdvar");
+        ssdFileBeh = new File(base + ".ssdbeh");
+        ssdFileCon = new File(base + ".ssdcon");
+        ssdFileFlag = new File(base + ".ssdflag");
+        ssdFile = new File(base + ".xml");
+    }
+
     public void saveTreeModel() {
-        try {
-            // for variable
-        	
-        	String path = EditorContext.getInstance().getWorkingDir() + "/" + EditorContext.getInstance().getProjName();
-        	
-        	ssdFileVar = new File(String.format("%s.ssdvar", path));
-            ssdFileVar.getParentFile().mkdirs();
-            ObjectOutputStream oosvar = new ObjectOutputStream(new FileOutputStream(ssdFileVar));
-            oosvar.writeObject(varMap);
-            oosvar.close();
+        var context = EditorContext.getInstance();
+        String base = context.getWorkingDir() + "/" + context.getProjName();
+        writeObject(new File(base + ".ssdvar"), varMap);
+        writeObject(new File(base + ".ssdbeh"), behavioursList);
+        writeObject(new File(base + ".ssdcon"), constraintsList);
+        FlagVariables flags = new FlagVariables();
+        flags.nodeNumber = JtreeToGraphVariables.nodeNumber;
+        flags.uniformityNodeNumber = JtreeToGraphVariables.uniformityNodeNumber;
+        writeObject(new File(base + ".ssdflag"), flags);
+        JtreeToGraphSave.saveGraph();
+    }
 
-            //for behaviour
-            ssdFileBeh = new File(String.format("%s.ssdbeh",path ));
-            ObjectOutputStream oosbeh = new ObjectOutputStream(new FileOutputStream(ssdFileBeh));
-            oosbeh.writeObject(behavioursList);
-            oosbeh.close();
-
-            // for constraint
-            ssdFileCon = new File(String.format("%s.ssdcon", path));
-            ObjectOutputStream ooscons = new ObjectOutputStream(new FileOutputStream(ssdFileCon));
-            ooscons.writeObject(constraintsList);
-            ooscons.close();
-
-            // for constraint
-            ssdFileFlag = new File(String.format("%s.ssdflag", path));
-            ObjectOutputStream oosflag = new ObjectOutputStream(new FileOutputStream(ssdFileFlag));
-            FlagVariables flags = new FlagVariables();
-            flags.nodeNumber = JtreeToGraphVariables.nodeNumber;
-            flags.uniformityNodeNumber = JtreeToGraphVariables.uniformityNodeNumber;
-            oosflag.writeObject(flags);
-            oosflag.close();
-
-            JtreeToGraphSave.saveGraph();
-            
-        } 
-        catch (IOException err) {
-            err.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + err.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
+    private static void writeObject(File file, Object value) {
+        JtreeToGraphSave.writeProjectFile(file.toPath(), out -> {
+            try (var objects = new ObjectOutputStream(out)) {
+                objects.writeObject(value);
+            }
+        });
     }
 
     public void saveTreeModelAs(String fileName) {

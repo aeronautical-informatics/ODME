@@ -5,6 +5,10 @@ import static odme.jtreetograph.JtreeToGraphVariables.*;
 import static odme.behaviour.BehaviourToTree.selectedScenario;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Enumeration;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -35,16 +39,7 @@ public class JtreeToGraphSave {
 			throws TransformerException {
         if (doc != null) {
             try {
-                javax.xml.transform.TransformerFactory tFactory =
-                        javax.xml.transform.TransformerFactory.newInstance();
-                javax.xml.transform.Transformer transformer = tFactory.newTransformer();
-                javax.xml.transform.dom.DOMSource source = new javax.xml.transform.dom.DOMSource(doc);
-                javax.xml.transform.stream.StreamResult result =
-                        new javax.xml.transform.stream.StreamResult(new File(filePath));
-                transformer.setOutputProperty(OutputKeys.INDENT, "yes");
-                transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "0");
-
-                transformer.transform(source, result);
+                transform(doc, new javax.xml.transform.stream.StreamResult(new File(filePath)));
                 return true;
             } 
             catch (TransformerFactoryConfigurationError ex) {
@@ -54,6 +49,13 @@ public class JtreeToGraphSave {
         else {
             return false;
         }
+    }
+
+    static void transform(Document doc, javax.xml.transform.stream.StreamResult target) throws TransformerException {
+        var transformer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
+        transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+        transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "0");
+        transformer.transform(new javax.xml.transform.dom.DOMSource(doc), target);
     }
 
     public static void saveBehaviourGraph() {
@@ -72,21 +74,36 @@ public class JtreeToGraphSave {
             System.out.println("Error:" + e);
         }
     }
-	public static void saveGraph() {
-        try {
-            // saving into xml
-            mxCodec codec = new mxCodec();
-            String xml = mxXmlUtils.getXml(codec.encode(graph.getModel()));
-            java.io.FileWriter fw = new java.io.FileWriter(EditorContext.getInstance().getSsdFileGraph());
-            fw.write(xml);
-            fw.close();
-        } 
-        catch (Exception e) {
-            System.out.println("Error:" + e);
-        }
-
+    @FunctionalInterface
+    public interface FileWrite {
+        void write(OutputStream out) throws IOException, TransformerException, ParserConfigurationException;
     }
-	
+
+    /** Give failures (including flush and close) a filename and let the caller report them once. */
+    public static void writeProjectFile(Path path, FileWrite writer) {
+        try {
+            Files.createDirectories(path.getParent());
+            try (OutputStream out = Files.newOutputStream(path)) {
+                writer.write(out);
+            }
+        } catch (IOException | TransformerException | ParserConfigurationException | RuntimeException ex) {
+            String reason = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+            throw new IllegalStateException("Could not save " + path + ": " + reason, ex);
+        }
+    }
+
+    public static void saveGraph() {
+        var context = EditorContext.getInstance();
+        Path file = Path.of(context.getWorkingDir(), context.getProjName() + "Graph.xml");
+        writeProjectFile(file, out -> {
+            String xml = mxXmlUtils.getXml(new mxCodec().encode(graph.getModel()));
+            if (xml == null || xml.isBlank()) {
+                throw new IOException("Could not encode the graph");
+            }
+            out.write(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        });
+    }
+
 	public static void saveModuleFromCurrentModel(Object obj) {
         mxCell cell = (mxCell) obj;
         Object[] outgoing = graph.getOutgoingEdges(cell);

@@ -256,4 +256,21 @@ class DatasetReportTest {
         }
         return files;
     }
+
+    @Test
+    void headerDistinguishesFailuresSkippedChecksAndMissingTraining() throws Exception {
+        var report = open();
+        assertThat(report.header()).isEqualTo("Pass \u00b7 2 checks not applicable \u00b7 No dataset named Training");
+        add("T", "Training", "1", A);
+        add("V", "Validation", "2", B);
+        report = open();
+        assertThat(report.header()).isEqualTo("Pass \u00b7 1 check not applicable");
+        report.setHeldOut(List.of(A));
+        assertThat(report.header()).isEqualTo("Fail \u00b7 1 check failed");
+        add("Test", "Test", "1", "sky=Clear");
+        report = open();
+        assertThat(report.header()).isEqualTo("Fail \u00b7 2 checks failed");
+        report.setHeldOut(List.of("sky=Clear"));
+        assertThat(report.header()).isEqualTo("Pass");
+    }
 }

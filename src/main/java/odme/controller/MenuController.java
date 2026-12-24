@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Scanner;
+import java.util.function.BiConsumer;
 
 import javax.imageio.ImageIO;
 import javax.swing.JFileChooser;
@@ -34,10 +35,8 @@ import com.mxgraph.util.mxCellRenderer;
 import com.mxgraph.util.mxUndoManager;
 
 import odme.core.EditorContext;
-import odme.jtreetograph.JtreeToGraphConvert;
 import odme.jtreetograph.JtreeToGraphGeneral;
 import odme.jtreetograph.JtreeToGraphModify;
-import odme.jtreetograph.JtreeToGraphSave;
 import odme.jtreetograph.JtreeToGraphVariables;
 import odme.module.importFromCameo.FileImporter;
 import odme.application.PluginRunner;
@@ -62,70 +61,49 @@ import static odme.odmeeditor.XmlUtils.sesview;
 
 public class MenuController {
     
-    private JFrame mainFrame;
-    
+    private final JFrame mainFrame;
+    private final BiConsumer<String, Integer> message;
+
     public MenuController(JFrame mainFrame) {
-        this.mainFrame = mainFrame;
+        this(mainFrame, (text, type) -> JOptionPane.showMessageDialog(mainFrame, text,
+                type == JOptionPane.ERROR_MESSAGE ? "Error" : "ODME", type));
     }
-    
+
+    public MenuController(JFrame mainFrame, BiConsumer<String, Integer> message) {
+        this.mainFrame = mainFrame;
+        this.message = message;
+    }
+
     public void executeMenuAction(String action) {
-        switch (action) {
-            case "Save Scenario":
-                saveScenario();
-                break;
-            case "Scenarios List":
-                ScenarioList scenarioList = new ScenarioList();
-                scenarioList.createScenarioListWindow();
-                break;
-            case "Execution":
-                openExecutionWindow();
-                break;
-            case "New Project":
-                newFunc();
-                break;
-            case "Open":
-                openFunc();
-                break;
-            case "Save As":
-                saveAsFunc();
-                break;
-            case "Save as PNG":
-                saveAsPNGFunc();
-                break;
-            case "Import Template":
-                importFunc();
-                break;
-            case "Sync Behaviour":
-                BehaviourList b = new BehaviourList();
-                b.createScenarioListWindow();
-                break;
-            case "Save as Template":
-                exportFunc();
-                break;
-            case "Import From Cameo":
-                cImportFunc();
-                break;
-            case "Exit":
-                System.exit(1);
-                break;
-            case "Manual":
-            case "User Manual":
-                manualFunc();
-                break;
-            case "About":
-                About about = new About();
-                about.aboutGUI();
-                break;
-            case "Generate OD":
-                openODDManager("Generate OD");
-                break;
-            case "ODD Manager":
-                openODDManager("ODD Manager");
-                break;
-            case "Run Python Plugin...":
-                runPythonPlugin();
-                break;
+        Runnable command = actionFor(action);
+        if (command == null) {
+            message.accept(action + " is not available yet.", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            command.run();
         }
+    }
+
+    public Runnable actionFor(String action) {
+        return switch (action) {
+            case "Save" -> () -> ODMEEditor.saveFunc(true, message);
+            case "Save Scenario" -> this::saveScenario;
+            case "Scenarios List" -> () -> new ScenarioList().createScenarioListWindow();
+            case "Execution" -> this::openExecutionWindow;
+            case "New Project" -> this::newFunc;
+            case "Open" -> this::openFunc;
+            case "Save As" -> this::saveAsFunc;
+            case "Save as PNG" -> this::saveAsPNGFunc;
+            case "Import Template" -> this::importFunc;
+            case "Sync Behaviour" -> () -> new BehaviourList().createScenarioListWindow();
+            case "Save as Template" -> this::exportFunc;
+            case "Import From Cameo" -> this::cImportFunc;
+            case "Exit" -> () -> System.exit(1);
+            case "Manual", "User Manual" -> this::manualFunc;
+            case "About" -> () -> new About().aboutGUI();
+            case "Generate OD", "ODD Manager" -> () -> openODDManager(action);
+            case "Run Python Plugin..." -> this::runPythonPlugin;
+            default -> null;
+        };
     }
 
     private void cImportFunc() {
@@ -134,8 +112,7 @@ public class MenuController {
     }
 
     private void openODDManager(String mode) {
-        JtreeToGraphSave.saveGraph();
-        ODMEEditor.updateState();
+        if (!ODMEEditor.updateState()) return;
         ODDManager nt=new ODDManager(mode);
         JFrame jd = new JFrame();
         jd.getContentPane().add(nt);
@@ -168,7 +145,7 @@ public class MenuController {
                     JOptionPane.PLAIN_MESSAGE);
             
             if (option == JOptionPane.OK_OPTION) {
-                createScenario(nameField.getText());
+                if (!createScenario(nameField.getText())) return;
                 JSONObject jo = new JSONObject();
                 jo.put("name", nameField.getText());
                 jo.put("risk", "");
@@ -200,27 +177,19 @@ public class MenuController {
         }
     }
     
-    private void createScenario(String ScenarioName) {
-         EditorContext.getInstance().setCurrentScenario(ScenarioName);
-         String scenarioDir = EditorContext.getInstance().getProjectDir() + "/" + ScenarioName;
-         ODMEEditor.treePanel.ssdFile = new File(String.format("%s/%s/%s.xml",
-                 EditorContext.getInstance().getProjectDir(),  ScenarioName, EditorContext.getInstance().getProjName()));
-         ODMEEditor.treePanel.ssdFileVar = new File(String.format("%s/%s/%s.ssdvar",
-                 EditorContext.getInstance().getProjectDir(),  ScenarioName, EditorContext.getInstance().getProjName()));
-         ODMEEditor.treePanel.ssdFileCon = new File(String.format("%s/%s/%s.ssdcon",
-                 EditorContext.getInstance().getProjectDir(),  ScenarioName, EditorContext.getInstance().getProjName()));
-         ODMEEditor.treePanel.ssdFileFlag = new File(String.format("%s/%s/%s.ssdflag",
-                 EditorContext.getInstance().getProjectDir(),  ScenarioName, EditorContext.getInstance().getProjName()));
-        ODMEEditor.treePanel.ssdFileBeh = new File(String.format("%s/%s/%s.ssdbeh",
-                EditorContext.getInstance().getProjectDir(),  ScenarioName, EditorContext.getInstance().getProjName()));
-
-        File f = new File(scenarioDir);
-        f.mkdirs();
-        
-        ODMEEditor.updateState();
+    private boolean createScenario(String name) {
+        var context = EditorContext.getInstance();
+        String previous = context.getCurrentScenario();
+        context.setCurrentScenario(name);
+        if (!ODMEEditor.updateState()) {
+            context.setCurrentScenario(previous);
+            ODMEEditor.treePanel.useWorkingDirectory();
+            return false;
+        }
         ODMEEditor.changePruneColor();
+        return true;
     }
-    
+
     private void newFunc() {
         DynamicTree.varMap = ArrayListMultimap.create();
         NewProject newProject = new NewProject();
@@ -266,35 +235,26 @@ public class MenuController {
         fileChooser.setCurrentDirectory(new File(EditorContext.getInstance().getFileLocation()));
         int result = fileChooser.showSaveDialog(Main.frame);
         if (result == JFileChooser.APPROVE_OPTION) {
-            File selectedFile = fileChooser.getSelectedFile();
-            
-            EditorContext.getInstance().setFileLocation(selectedFile.getParentFile().getAbsolutePath());
-
-            String newProjectName = selectedFile.getName();
-            String oldProjectTreeProjectName = EditorContext.getInstance().getProjName();
-
-            EditorContext.getInstance().setProjName(newProjectName);
-            EditorContext.getInstance().setNewFileName(newProjectName);
-            ODMEEditor.treePanel.ssdFile = new File(String.format("%s/%s/%s.xml",
-                    EditorContext.getInstance().getFileLocation(), EditorContext.getInstance().getProjName(), newProjectName));
-            ODMEEditor.treePanel.ssdFileVar = new File(String.format("%s/%s/%s.ssdvar",
-                    EditorContext.getInstance().getFileLocation(), EditorContext.getInstance().getProjName(), newProjectName));
-            ODMEEditor.treePanel.ssdFileCon = new File(String.format("%s/%s/%s.ssdcon",
-                    EditorContext.getInstance().getFileLocation(), EditorContext.getInstance().getProjName(), newProjectName));
-            ODMEEditor.treePanel.ssdFileFlag = new File(String.format("%s/%s/%s.ssdflag",
-                    EditorContext.getInstance().getFileLocation(), EditorContext.getInstance().getProjName(), newProjectName));
-
-            ProjectTree.projectName = newProjectName;
-            ODMEEditor.projectPanel.changeCurrentProjectFileName(newProjectName, oldProjectTreeProjectName);
-
-            ODMEEditor.newProjectFolderCreation();
-            ODMEEditor.treePanel.saveTreeModel();
-            JtreeToGraphSave.saveGraph();
-
-            JtreeToGraphConvert.convertTreeToXML(); 
-            JtreeToGraphConvert.graphToXML();
-            JtreeToGraphConvert.graphToXMLWithUniformity();
-            JOptionPane.showMessageDialog(Main.frame, "Saved Successfully.", "Save", JOptionPane.INFORMATION_MESSAGE);
+            File selected = fileChooser.getSelectedFile().getAbsoluteFile();
+            var context = EditorContext.getInstance();
+            String oldLocation = context.getFileLocation();
+            String oldName = context.getProjName();
+            String oldFilename = context.getNewFileName();
+            String newName = selected.getName();
+            context.setFileLocation(selected.getParent());
+            context.setProjName(newName);
+            context.setNewFileName(newName);
+            ODMEEditor.projectPanel.changeCurrentProjectFileName(newName, oldName);
+            if (!ODMEEditor.saveFunc(true, message)) {
+                context.setFileLocation(oldLocation);
+                context.setProjName(oldName);
+                context.setNewFileName(oldFilename);
+                ODMEEditor.projectPanel.changeCurrentProjectFileName(oldName, newName);
+                return;
+            }
+            ProjectTree.projectName = newName;
+            ODMEEditor.fileLocation = "ses".equals(context.getToolMode())
+                    ? context.getFileLocation() : context.getProjectDir();
         }
     }
     

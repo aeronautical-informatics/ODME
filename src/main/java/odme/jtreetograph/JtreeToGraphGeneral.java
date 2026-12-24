@@ -20,13 +20,7 @@ import static odme.jtreetograph.JtreeToGraphVariables.*;
 import odme.domain.transform.XmlTransformRules;
 
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.io.PrintWriter;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Scanner;
 
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
@@ -148,44 +142,10 @@ public class JtreeToGraphGeneral {
     
  // for modifying the generated xml output
     public static void xmlOutputForXSD() {
-        XmlTransformRules transformRules = new XmlTransformRules();
-
-        // Read input file
-        List<String> inputLines = new ArrayList<>();
-        try {
-            String path = EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsd.xml";
-
-            Scanner in = new Scanner(new File(path));
-            while (in.hasNext()) {
-                inputLines.add(in.nextLine());
-            }
-            in.close();
-        }
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        // Apply XSD transformation rules
-        List<String> outputLines = transformRules.applyXsdTransformRules(inputLines);
-
-        // Write output file
-        try {
-            String path = EditorContext.getInstance().getWorkingDir() + "/xmlforxsd.xml";
-
-            PrintWriter f0 = new PrintWriter(new FileWriter(path));
-            for (String line : outputLines) {
-                f0.println(line);
-            }
-            f0.close();
-        }
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-        }
+        JtreeToGraphModify.transform("outputgraphxmlforxsd.xml", "xmlforxsd.xml",
+                java.nio.charset.Charset.defaultCharset(), new XmlTransformRules()::applyXsdTransformRules);
     }
-    
+
     public static void writeSaveModuleToFileAsXML(Object obj) {
         mxCell cell = (mxCell) obj;
         String fileName = cell.getValue().toString();

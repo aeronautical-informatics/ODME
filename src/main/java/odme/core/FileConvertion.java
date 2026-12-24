@@ -12,6 +12,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.Scanner;
+import java.util.function.BiConsumer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -42,35 +43,13 @@ public class FileConvertion {
 
     // for modifying the generated xml output
     public void xmlToXSDConversion() {
+        convert("/outputgraphxmlforxsd.xml", "/xsdfromxml.xsd",
+                this::writeSchema);
+    }
+
+    private void writeSchema(Scanner in, PrintWriter f0) {
 
         int entiyAfterMAsp = 0;
-
-        PrintWriter f0 = null;
-        try {
-        	
-        	String path = EditorContext.getInstance().getWorkingDir() + "/xsdfromxml.xsd";
-
-            f0 = new PrintWriter(
-                    new FileWriter(path));
-        } 
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        Scanner in = null;
-        try {
-        	
-        	String path = EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsd.xml";
-
-            in = new Scanner(new File(path));
-        } 
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
         while (in.hasNext()) {
 
             String mod = null;
@@ -222,40 +201,19 @@ public class FileConvertion {
         }
 
         f0.println("</xs:schema>");
-        in.close();
-        f0.close();
     }
 
     public void behaviourAdditionToNode(TreePath key, String variableName) { // Author: Vadece Kamdem
+        convert("/outputgraphxmlforxsd.xml", "/outputgraphxmlforxsdvar.xml",
+                (in, out) -> writeBehaviours(in, out, key, variableName));
+        copyFileToExistingOne();
+    }
+
+    private void writeBehaviours(Scanner in, PrintWriter f0, TreePath key, String variableName) {
         Object[] stringArrayRev = key.getPath();
 
         int len = stringArrayRev.length;
         int count = 0;
-
-        Scanner in = null;
-        try {
-            String path = EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsd.xml";
-
-            in = new Scanner(new File(path));
-        }
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        PrintWriter f0 = null;
-        try {
-            String path = EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsdvar.xml";
-
-            f0 = new PrintWriter(new FileWriter(path));
-        }
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
         while (in.hasNext()) {
             String line = in.nextLine();
             String backLine = line;
@@ -299,41 +257,19 @@ public class FileConvertion {
                 f0.println(line);
             }
         }
-        in.close();
-        f0.close();
-        copyFileToExistingOne();
     }
 
     public void variableAdditionToNode(TreePath key, String variableName) {
+        convert("/outputgraphxmlforxsd.xml", "/outputgraphxmlforxsdvar.xml",
+                (in, out) -> writeVariables(in, out, key, variableName));
+        copyFileToExistingOne();
+    }
+
+    private void writeVariables(Scanner in, PrintWriter f0, TreePath key, String variableName) {
         Object[] stringArrayRev = key.getPath();
 
         int len = stringArrayRev.length;
         int count = 0;
-
-        Scanner in = null;
-        try {
-        	String path = EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsd.xml";
-
-            in = new Scanner(new File(path));
-        }
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        PrintWriter f0 = null;
-        try {
-        	String path = EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsdvar.xml";
-        	
-            f0 = new PrintWriter(new FileWriter(path));
-        } 
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
         while (in.hasNext()) {
             String line = in.nextLine();
             String backLine = line;
@@ -377,9 +313,6 @@ public class FileConvertion {
                 f0.println(line);
             }
         }
-        in.close();
-        f0.close();
-        copyFileToExistingOne();
     }
 
     public void constraintAdditionToNode(String selectedNode, String variableName) {
@@ -567,33 +500,16 @@ public class FileConvertion {
     }
 
     public void constraintAdditionToNode(TreePath key, String variableName) {
+        convert("/outputgraphxmlforxsd.xml", "/outputgraphxmlforxsdvar.xml",
+                (in, out) -> writeConstraints(in, out, key, variableName));
+        copyFileToExistingOne();
+    }
+
+    private void writeConstraints(Scanner in, PrintWriter f0, TreePath key, String variableName) {
         Object[] stringArrayRev = key.getPath();
 
         int len = stringArrayRev.length;
         int count = 0;
-
-        Scanner in = null;
-        try {
-            in = new Scanner(new File(
-                    EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsd.xml"));
-        } 
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        PrintWriter f0 = null;
-        try {
-            f0 = new PrintWriter(new FileWriter(
-                    EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsdvar.xml"));
-        } 
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
         while (in.hasNext()) { // Iterates each line in the file
             String line = in.nextLine();
             if (line.startsWith("<?")) { // have to solve space problem for this line
@@ -632,37 +548,17 @@ public class FileConvertion {
                 f0.println(line);
             }
         }
-        in.close();
-        f0.close();
-        copyFileToExistingOne(); // copy this output to existing one
     }
 
     public void addingUniformityRefNodeToXML(String[] stringArrayRev, String cellName) {
+        convert("/outputgraphxmlforxsd.xml", "/outputgraphxmlforxsdvar.xml",
+                (in, out) -> writeReference(in, out, stringArrayRev, cellName));
+        copyFileToExistingOne();
+    }
+
+    private void writeReference(Scanner in, PrintWriter f0, String[] stringArrayRev, String cellName) {
         int len = stringArrayRev.length;
         int count = 0;
-
-        Scanner in = null;
-        try {
-            in = new Scanner(new File(
-                    EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsd.xml"));
-        } 
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        PrintWriter f0 = null;
-        try {
-            f0 = new PrintWriter(new FileWriter(
-                    EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsdvar.xml"));
-        } 
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
         while (in.hasNext()) { // Iterates each line in the file
             String line = in.nextLine();
             String backline = line; // for assert statement
@@ -698,10 +594,6 @@ public class FileConvertion {
                 f0.println(line);
             }
         }
-        in.close();
-        f0.close();
-
-        copyFileToExistingOne();
     }
 
     // this file is used when in one node there will be multiple aspect or
@@ -711,31 +603,14 @@ public class FileConvertion {
     // conversion function in JtreToGraph class
     //
     public void fixingSequenceProblem(String[] stringArrayRev) {
+        convert("/outputgraphxmlforxsd.xml", "/outputgraphxmlforxsdseq.xml",
+                (in, out) -> writeSequence(in, out, stringArrayRev));
+        copyfixingSequenceFileToExistingOne();
+    }
+
+    private void writeSequence(Scanner in, PrintWriter f0, String[] stringArrayRev) {
         int len = stringArrayRev.length;
         int count = 0;
-
-        Scanner in = null;
-        try {
-            in = new Scanner(new File(
-                    EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsd.xml"));
-        } 
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        PrintWriter f0 = null;
-        try {
-            f0 = new PrintWriter(new FileWriter(
-                    EditorContext.getInstance().getWorkingDir() + "/outputgraphxmlforxsdseq.xml"));
-        } 
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
         String seqNode = "";
 
         while (in.hasNext()) { // Iterates each line in the file
@@ -785,10 +660,6 @@ public class FileConvertion {
                 f0.println(line);
             }
         }
-        in.close();
-        f0.close();
-
-        copyfixingSequenceFileToExistingOne();
     }
 
     public void modifyXmlOutputForRefNode() {
@@ -820,41 +691,30 @@ public class FileConvertion {
         copyModifyHelper("/" + rootNodeName + ".xsd", "/outputgraphxmlforxsdvar.xml", null);
     }
     
-    private void copyModifyHelper(String file1, String file2, String modify) {
-        PrintWriter f0 = null;
-        try {
-        	String path = EditorContext.getInstance().getWorkingDir() + file1;
-
-            f0 = new PrintWriter(new FileWriter(path));
-        }
-        catch (IOException e1) {
-            e1.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e1.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        Scanner in = null;
-        try {
-        	String path = EditorContext.getInstance().getWorkingDir() + file2;
-        	
-            in = new Scanner(new File(path));
-        } 
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        while (in.hasNext()) { // Iterates each line in the file
-            String line = in.nextLine();
-            if (modify != null) {
-            	if (line.endsWith(modify))
-            		continue;
+    private void copyModifyHelper(String target, String source, String modify) {
+        convert(source, target, (in, out) -> {
+            while (in.hasNext()) {
+                String line = in.nextLine();
+                if (modify == null || !line.endsWith(modify)) {
+                    out.println(line);
+                }
             }
-            f0.println(line);
+        });
+    }
+
+    // Scanner and PrintWriter both retain I/O errors instead of throwing them.
+    private void convert(String source, String target, BiConsumer<Scanner, PrintWriter> conversion) {
+        String directory = EditorContext.getInstance().getWorkingDir();
+        try (Scanner in = new Scanner(new File(directory + source))) {
+            var out = new PrintWriter(new FileWriter(directory + target));
+            try (out) {
+                conversion.accept(in, out);
+            }
+            if (in.ioException() != null) throw in.ioException();
+            if (out.checkError()) throw new IOException("Incomplete write to " + directory + target);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Cannot create " + directory + target + ": " + ex.getMessage(), ex);
         }
-        in.close();
-        f0.close();
     }
 
     public void createSES(String path) {

@@ -22,10 +22,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 
-import javax.swing.filechooser.FileNameExtensionFilter;
-
-import odme.jtreetograph.JtreeToGraphConvert;
-import javax.swing.JFileChooser;
+import java.nio.file.Path;
 
 /**
  * ODDManager is a JPanel that shows the current ODD in a table and provides functionalities to manipulate
@@ -389,7 +386,7 @@ public class ODDManager extends JPanel{
 		String csv = LatinHypercubeSampler.toCsv(params, testCases);
 
 		// Let the user choose where to save the CSV
-		chooseAndSaveFile(csv, currentProjName + "_lhs_test_cases.csv", "csv");
+		FileExport.dialog(this).save(currentProjName + "_lhs_test_cases.csv", FileExport.utf8(csv));
 	}
 
 // ======================================================= LEGACY - WORKS FINE, DON'T MODIFY UNLESS NECESSARY!
@@ -417,68 +414,17 @@ public class ODDManager extends JPanel{
 		}
 	}
 
-	/**
-	 * @author Roy
-	 * #ROY - adding new Functionality
-	 * */
-	private void exportMachineReadable() {
+    private void exportMachineReadable() {
+        var context = EditorContext.getInstance();
+        Path source = Path.of(context.getWorkingDir(), "xmlforxsd.xml");
+        FileExport.dialog(this).save(context.getProjName() + ".xml", ODMEEditor::updateState, FileExport.copy(source));
+    }
 
-		ODMEEditor.saveFunc(false);
-		ODMEEditor.updateState();
-		JtreeToGraphConvert.convertTreeToXML();
-		String xmlContent=XmlUtils.readFile(
-				EditorContext.getInstance().getFileLocation(),
-				EditorContext.getInstance().getProjName(),
-				"xmlforxsd.xml"
-		);
-		ODMEEditor.chooseAndSaveFile(xmlContent,EditorContext.getInstance().getProjName()+".xml", null); // uncomment for production
-	}
-
-	public static void chooseAndSaveFile(String content,String suggestedPath,String ext) {
-		FileWriter fw=null;
-		try{
-			fw=new FileWriter(getOpenedFile(suggestedPath));
-			fw.write(content);
-			javax.swing.JOptionPane.showMessageDialog(null,"File Saved Successfully.");
-		}catch(IOException ioe) {ioe.printStackTrace();}
-
-		// handle leakage and canceling
-		try { if(fw!=null) fw.close(); }
-		catch(IOException ioe1) { ioe1.printStackTrace(); }
-	}
-
-	public static File getOpenedFile(String path) {
-		return getOpenedFile(path,null);
-	}
-
-	public static File getOpenedFile(String path,String ext) {
-		JFileChooser jfc=new JFileChooser();
-
-		// XXX making ext ineffective for now (due to BUGS)
-		if (ext!=null)
-			jfc.setFileFilter(new FileNameExtensionFilter(ext,ext));
-
-		jfc.setSelectedFile(new File(path));
-		int res=jfc.showOpenDialog(null);
-		if(res==JFileChooser.APPROVE_OPTION)
-			return jfc.getSelectedFile();
-		return null;
-	}
-
-	/**
-	 * @author Roy
-	 * #ROY - adding new Functionality : use it for a Human Readable Yaml, which is NOT
-	 * convertable to xsd/xml
-	 **/
-	private void exportYaml() {
-		// javax.swing.JOptionPane.showMessageDialog(null,ODDManager.getODDsPath());
-		ODMEEditor.saveFunc(false);
-		ODMEEditor.updateState();
-
-		List<String[]> updatedValues = getUpdatedValues();
-		String yamlContent = xsdToYamlConverter.convert(updatedValues);
-		ODMEEditor.chooseAndSaveFile(yamlContent,EditorContext.getInstance().getProjName()+".yaml", null); // uncomment for production
-	}
+    private void exportYaml() {
+        String name = EditorContext.getInstance().getProjName() + ".yaml";
+        FileExport.dialog(this).save(name, ODMEEditor::updateState,
+                out -> FileExport.utf8(xsdToYamlConverter.convert(getUpdatedValues())).write(out));
+    }
 
 	private void reDoTableInitials() { // this method just does some bugfix (don't ask)
 
