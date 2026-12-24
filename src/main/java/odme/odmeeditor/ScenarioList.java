@@ -138,6 +138,11 @@ public class ScenarioList extends JPanel {
         JButton assign = new JButton("Assign Dataset\u2026");
         assign.addActionListener(event -> assignDataset());
         toolBar.add(assign);
+        toolBar.addSeparator();
+        JButton report = new JButton("Dataset Report");
+        report.addActionListener(event -> DatasetReportDialog.open(frame,
+                Path.of(EditorContext.getInstance().getProjectDir())));
+        toolBar.add(report);
 
         createTable();
         reloadTableData(false);
