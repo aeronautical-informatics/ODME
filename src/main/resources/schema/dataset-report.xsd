@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="reportResult">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="pass"/>
+      <xs:enumeration value="fail"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="checkResult">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="pass"/>
+      <xs:enumeration value="fail"/>
+      <xs:enumeration value="not applicable"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="dataset">
+    <xs:sequence>
+      <xs:element name="seed" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+      <xs:element name="scenario" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="name" type="xs:string" use="required"/>
+          <xs:attribute name="seed" type="xs:string"/>
+          <xs:attribute name="dynamic" type="xs:boolean" use="required"/>
+          <xs:attribute name="combination" type="xs:string" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required"/>
+    <xs:attribute name="scenarios" type="xs:nonNegativeInteger" use="required"/>
+    <xs:attribute name="static" type="xs:nonNegativeInteger" use="required"/>
+    <xs:attribute name="dynamic" type="xs:nonNegativeInteger" use="required"/>
+    <xs:attribute name="combinations" type="xs:nonNegativeInteger" use="required"/>
+    <xs:attribute name="sharedWithTraining" type="xs:nonNegativeInteger" use="required"/>
+    <xs:attribute name="separatedBy" type="xs:string" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="check">
+    <xs:sequence>
+      <xs:element name="scenario" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="name" type="xs:string" use="required"/>
+          <xs:attribute name="reason" type="xs:string" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="id" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:positiveInteger">
+          <xs:maxInclusive value="6"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="name" type="xs:string" use="required"/>
+    <xs:attribute name="result" type="checkResult" use="required"/>
+  </xs:complexType>
+  <xs:element name="datasetReport">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="heldOut" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="element" type="xs:string" use="required"/>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="dataset" type="dataset" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element name="check" type="check" minOccurs="6" maxOccurs="6"/>
+      </xs:sequence>
+      <xs:attribute name="project" type="xs:string" use="required"/>
+      <xs:attribute name="created" type="xs:dateTime" use="required"/>
+      <xs:attribute name="result" type="reportResult" use="required"/>
+    </xs:complexType>
+    <xs:key name="uniqueCheckId">
+      <xs:selector xpath="check"/>
+      <xs:field xpath="@id"/>
+    </xs:key>
+  </xs:element>
+</xs:schema>
