@@ -18,26 +18,35 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-import javax.swing.*;
-import javax.swing.border.EtchedBorder;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.JToolBar;
+import javax.swing.ListSelectionModel;
+import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingWorker;
 import javax.swing.event.ChangeListener;
 import javax.swing.table.DefaultTableModel;
 
 import odme.behaviour.Behaviour;
 import odme.core.EditorContext;
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.mxgraph.util.mxUndoManager;
@@ -125,15 +134,12 @@ public class ScenarioList extends JPanel {
 		toolBar.add(refreshBtn);
 		toolBar.addSeparator();
 		toolBar.add(structuralCoverageBtn);
-    	
-    	model = new DefaultTableModel(new String[]{"Name", "Risk", "Remarks"}, 0);
+        toolBar.addSeparator();
+        JButton assign = new JButton("Assign Dataset\u2026");
+        assign.addActionListener(event -> assignDataset());
+        toolBar.add(assign);
 
-        table = new JTable(model);
-        table.setShowVerticalLines(true);
-        table.setDefaultEditor(Object.class, null);
-        table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        
-        table.setAutoCreateRowSorter(true);
+        createTable();
         reloadTableData(false);
         
         final JPopupMenu popupMenu = new JPopupMenu();
@@ -176,34 +182,8 @@ public class ScenarioList extends JPanel {
         });
          
         table.setComponentPopupMenu(popupMenu);
-        
-        table.addMouseListener(new MouseAdapter() {
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
-                    int row = getSelectedModelRow();
-                    if (row < 0) {
-                    	return;
-                    }
 
-                    String name = (String) model.getValueAt(row, 0);
-                    String risk = (String) model.getValueAt(row, 1);
-                    String remarks = (String) model.getValueAt(row, 2);
- 
-                    updateTableData(name, risk, remarks);
-                }
-            }
-        });
-        
-        
-//        TableRowSorter<TableModel> sorter = new TableRowSorter<TableModel>(table.getModel());
-//        table.setRowSorter(sorter);
-//
-//        List<RowSorter.SortKey> sortKeys = new ArrayList<>(25);
-//        sortKeys.add(new RowSorter.SortKey(3, SortOrder.ASCENDING));
-//        sortKeys.add(new RowSorter.SortKey(0, SortOrder.ASCENDING));
-//        sorter.setSortKeys(sortKeys);
-                
-        frame = new JFrame("Scenario List");
+        frame = new JFrame("Scenario Manager");
         activeScenarioList = this;
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
@@ -214,33 +194,62 @@ public class ScenarioList extends JPanel {
                 }
             }
         });
-        JPanel panelCenter = new JPanel();
-                
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.setPreferredSize(new Dimension(480, 200));
-                
-        panelCenter.add(scroll);
-                
-        panelCenter.setBorder(new EtchedBorder());
-
-		frame.add(toolBar, BorderLayout.NORTH);
-
-        int width = 1080;
-        int height = 280;
+        JScrollPane actions = new JScrollPane(toolBar, JScrollPane.VERTICAL_SCROLLBAR_NEVER,
+                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        actions.setBorder(BorderFactory.createEmptyBorder());
+        frame.add(actions, BorderLayout.NORTH);
+        frame.add(new JScrollPane(table), BorderLayout.CENTER);
         Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-        int x = (screen.width - width) / 2;
-        int y = (screen.height - height) / 2;
-
-        frame.pack();
-                
-        frame.setBounds(x, y, width, height);
-        frame.setSize(width, height);
-                
-        frame.add(panelCenter, BorderLayout.CENTER);
-
-        frame.setResizable(false);
+        frame.setSize(Math.min(1260, screen.width - 40), Math.min(520, screen.height - 80));
+        frame.setLocationRelativeTo(null);
+        frame.setResizable(true);
         frame.setVisible(true);
         focusScenarioListWindow();
+    }
+
+    JTable createTable() {
+        model = new DefaultTableModel(new String[]{"Name", "ODD combination", "Seed", "Dataset", "Risk", "Remarks"}, 0);
+        table = new JTable(model) {
+            @Override
+            public String getToolTipText(MouseEvent event) {
+                int row = rowAtPoint(event.getPoint());
+                int column = columnAtPoint(event.getPoint());
+                return row < 0 || column < 0 ? null : (String) getValueAt(row, column);
+            }
+        };
+        table.getColumn("Name").setPreferredWidth(180);
+        table.getColumn("ODD combination").setPreferredWidth(370);
+        table.getColumn("Seed").setPreferredWidth(165);
+        table.getColumn("Dataset").setPreferredWidth(120);
+        table.getColumn("Risk").setPreferredWidth(80);
+        table.getColumn("Remarks").setPreferredWidth(315);
+        table.setFillsViewportHeight(true);
+        table.setShowVerticalLines(true);
+        table.setDefaultEditor(Object.class, null);
+        table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+
+        table.setAutoCreateRowSorter(true);
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    int viewRow = table.rowAtPoint(e.getPoint());
+                    if (viewRow >= 0) {
+                        int row = table.convertRowIndexToModel(viewRow);
+                        updateTableData(value(row, "Name"), value(row, "Risk"), value(row, "Remarks"));
+                    }
+                }
+            }
+        });
+        return table;
+    }
+
+    void populateTable(List<ScenarioCatalog.Scenario> scenarios) {
+        model.setRowCount(0);
+        for (var scenario : scenarios) {
+            model.addRow(new String[]{scenario.name(), scenario.combination(), scenario.seed(),
+                    scenario.dataset(), scenario.risk(), scenario.remarks()});
+        }
     }
 
     private void performAutomaticScenarioGeneration() {
@@ -620,6 +629,10 @@ public class ScenarioList extends JPanel {
     private record CartesianGenerationOptions(String prefix, int levelsPerVariable) {
     }
 
+    private String value(int row, String column) {
+        return (String) model.getValueAt(row, model.findColumn(column));
+    }
+
     private int getSelectedModelRow() {
         if (table == null) {
             return -1;
@@ -650,7 +663,7 @@ public class ScenarioList extends JPanel {
         List<String> scenarioNames = new ArrayList<>();
         for (int row : getSelectedModelRows()) {
             if (row >= 0 && row < model.getRowCount()) {
-                scenarioNames.add((String) model.getValueAt(row, 0));
+                scenarioNames.add(value(row, "Name"));
             }
         }
         return scenarioNames;
@@ -665,14 +678,14 @@ public class ScenarioList extends JPanel {
             return;
         }
 
-        model.setRowCount(0);
-        List<String[]> dataList = getJsonData();
-        for (String[] arr : dataList) {
-            model.addRow(arr);
-        }
-
-        if (syncArtifacts) {
-            synchronizeScenarioArtifactsAsync(dataList);
+        try {
+            var scenarios = loadCatalog().scenarios();
+            populateTable(scenarios);
+            if (syncArtifacts) {
+                synchronizeScenarioArtifactsAsync(legacyRows(scenarios));
+            }
+        } catch (IOException ex) {
+            showCatalogError(ex);
         }
     }
 
@@ -731,7 +744,7 @@ public class ScenarioList extends JPanel {
             return;
         }
 
-        String scenarioName = (String) model.getValueAt(row, 0);
+        String scenarioName = value(row, "Name");
         String projectName = EditorContext.getInstance().getProjName();
         File scenarioDirectory = new File(EditorContext.getInstance().getProjectDir(), scenarioName);
         File scenarioTree = new File(scenarioDirectory, projectName + ".xml");
@@ -818,10 +831,15 @@ public class ScenarioList extends JPanel {
 
     private void deleteGeneratedScenarios() {
         List<String> generatedScenarios = new ArrayList<>();
-        for (String[] scenario : getJsonData()) {
-            if (isGeneratedScenarioRecord(scenario)) {
-                generatedScenarios.add(scenario[0]);
+        try {
+            for (var scenario : loadCatalog().scenarios()) {
+                if (isGeneratedScenarioRecord(scenario.name(), scenario.remarks())) {
+                    generatedScenarios.add(scenario.name());
+                }
             }
+        } catch (IOException ex) {
+            showCatalogError(ex);
+            return;
         }
 
         if (generatedScenarios.isEmpty()) {
@@ -896,20 +914,6 @@ public class ScenarioList extends JPanel {
                 || scenarioName.equals(EditorContext.getInstance().getCurrentScenario());
     }
 
-    private boolean isGeneratedScenario(String scenarioName) {
-        return isGeneratedScenarioRecord(scenarioName, null);
-    }
-
-    static boolean isGeneratedScenarioRecord(String[] scenarioRow) {
-        if (scenarioRow == null || scenarioRow.length == 0) {
-            return false;
-        }
-
-        String scenarioName = scenarioRow[0];
-        String remarks = scenarioRow.length > 2 ? scenarioRow[2] : null;
-        return isGeneratedScenarioRecord(scenarioName, remarks);
-    }
-
     static boolean isGeneratedScenarioRecord(String scenarioName, String remarks) {
         if (scenarioName != null
                 && (scenarioName.startsWith("AutoScenario_") || scenarioName.startsWith("CartesianScenario_"))) {
@@ -970,179 +974,71 @@ public class ScenarioList extends JPanel {
         }
     }
     
-    @SuppressWarnings("unchecked")
-	private void deleteFromJson(Set<String> scenariosToDelete) {
-    	List<String[]> dataList = getJsonData();
-		
-		JSONArray ja = new JSONArray();
-		for (String[] arr: dataList) {
-			JSONObject jo = new JSONObject();
-			if (scenariosToDelete.contains(arr[0])) {
-				continue;
-			}
-			else {
-				jo.put("name", arr[0]);
-				jo.put("risk", arr[1]);
-				jo.put("remarks", arr[2]);
-				
-				JSONObject jom = new JSONObject();
-				jom.put("scenario", jo);
-				ja.add(jom);
-			}
-		}
-		
-		try {
-	         FileWriter file = new FileWriter(EditorContext.getInstance().getFileLocation() + "/" + EditorContext.getInstance().getProjName() + "/scenarios.json");
-	         file.write(ja.toJSONString());
-	         file.close();
-	      } catch (IOException e) {
-	         e.printStackTrace();
-             JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-             return;
-	      }
-
-		reloadTableData();
+    private ScenarioCatalog loadCatalog() throws IOException {
+        return ScenarioCatalog.load(Path.of(EditorContext.getInstance().getProjectDir()));
     }
 
+    private void showCatalogError(IOException ex) {
+        JOptionPane.showMessageDialog(frame, ex.getMessage(), "Scenario Manager", JOptionPane.ERROR_MESSAGE);
+    }
 
-	private void performStructuralCoverage(){
-		StructuralCoverageDialog.open(Main.frame, getScenarioJsonData());
-	}
-
-	public List<String[]> getScenarioJsonData() {
-		JSONParser jsonParser = new JSONParser();
-		List<String[]> dataList = new ArrayList<String[]>();
-		System.out.println("fileLocation = " + EditorContext.getInstance().getFileLocation());
-		try (FileReader reader = new FileReader(EditorContext.getInstance().getFileLocation() + "/" + EditorContext.getInstance().getProjName() +  "/scenarios.json")){
-			Object obj = null;
-			try {
-				obj = jsonParser.parse(reader);
-			} catch (org.json.simple.parser.ParseException e) {
-				e.printStackTrace();
-                JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-                return dataList;
-			}
-
-			JSONArray data = (JSONArray) obj;
-
-			for (Object dtObj:data) {
-				dataList.add(parseObject((JSONObject)dtObj));
-			}
-		} catch (FileNotFoundException e) {
-			e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-		} catch (IOException e) {
-			e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-		}
-		return dataList;
-	}
-
-
-	private List<String[]> getJsonData() {
-    	JSONParser jsonParser = new JSONParser();
-    	List<String[]> dataList = new ArrayList<String[]>();
-    	
-        try (FileReader reader = new FileReader(EditorContext.getInstance().getFileLocation() + "/" + EditorContext.getInstance().getProjName() + "/scenarios.json")){
-
-            Object obj = null;
-			try {
-				obj = jsonParser.parse(reader);
-			} 
-			catch (org.json.simple.parser.ParseException e) {
-				e.printStackTrace();
-                JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-                return dataList;
-			}
-			
-            JSONArray data = (JSONArray) obj;
-
-            for (Object dtObj:data) {
-            	dataList.add(parseObject((JSONObject)dtObj));
+    private void assignDataset() {
+        try {
+            var catalog = loadCatalog();
+            if (new AssignDatasetDialog(catalog, Set.copyOf(getSelectedScenarioNames())).show(frame)) {
+                catalog.save();
+                reloadTableData(false);
             }
-        } 
-        catch (FileNotFoundException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-        } 
-        catch (IOException e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-        } 
-    	
-    	return dataList;
+        } catch (IOException ex) {
+            showCatalogError(ex);
+        }
     }
-    
-    private String[] parseObject(JSONObject obj) {
-        JSONObject dataObject = (JSONObject) obj.get("scenario");
-        
-        String name = (String) dataObject.get("name");   
-        String risk = (String) dataObject.get("risk");  
-        String remarks = (String) dataObject.get("remarks");
-        
-        String[] arr = {name, risk, remarks};
-        
-        return arr;
+
+    private void deleteFromJson(Set<String> scenariosToDelete) {
+        try {
+            var catalog = loadCatalog();
+            catalog.delete(scenariosToDelete);
+            catalog.save();
+            reloadTableData();
+        } catch (IOException ex) {
+            showCatalogError(ex);
+        }
     }
-    
-    @SuppressWarnings("unchecked")
-	public void updateTableData(String name, String risk, String remarks) {
-    	JTextField nameField = new JTextField();
-    	JTextField riskField = new JTextField();
-    	JTextField remarksField = new JTextField();
 
-    	nameField.setEnabled(false);
-    	
-    	nameField.setText(name);
-    	riskField.setText(risk);
-    	remarksField.setText(remarks);
+    private void performStructuralCoverage() {
+        StructuralCoverageDialog.open(Main.frame, getScenarioJsonData());
+    }
 
+    // Coverage and artifact synchronization still consume the original three fields.
+    private static List<String[]> legacyRows(List<ScenarioCatalog.Scenario> scenarios) {
+        return scenarios.stream().map(s -> new String[]{s.name(), s.risk(), s.remarks()}).toList();
+    }
 
-    	Object[] message = {"Scenario Name:", nameField, "Risk:", riskField, "Remarks:", remarksField};
+    public List<String[]> getScenarioJsonData() {
+        try {
+            return legacyRows(loadCatalog().scenarios());
+        } catch (IOException ex) {
+            showCatalogError(ex);
+            return List.of();
+        }
+    }
 
-    	int option = JOptionPane
-    			.showConfirmDialog(Main.frame, message, "Update Scenario", JOptionPane.OK_CANCEL_OPTION,
-    			JOptionPane.PLAIN_MESSAGE);
-
-    	if (option == JOptionPane.OK_OPTION) {
-    			name = nameField.getText();
-    			risk = riskField.getText();
-    			remarks = remarksField.getText();
-    			
-    			List<String[]> dataList = getJsonData();
-    			
-    			JSONArray ja = new JSONArray();
-    			for (String[] arr: dataList) {
-    				JSONObject jo = new JSONObject();
-    				if (arr[0].equals(name)) {
-    					jo.put("name", name);
-    					jo.put("risk", risk);
-    					jo.put("remarks", remarks);
-    					
-    					JSONObject jom = new JSONObject();
-    					jom.put("scenario", jo);
-    					ja.add(jom);
-    				}
-    				else {
-    					jo.put("name", arr[0]);
-    					jo.put("risk", arr[1]);
-    					jo.put("remarks", arr[2]);
-    					
-    					JSONObject jom = new JSONObject();
-    					jom.put("scenario", jo);
-    					ja.add(jom);
-    				}
-    			}
-    			
-    			try {
-    		         FileWriter file = new FileWriter(EditorContext.getInstance().getFileLocation() + "/" + EditorContext.getInstance().getProjName() + "/scenarios.json");
-    		         file.write(ja.toJSONString());
-    		         file.close();
-    		      } catch (IOException e) {
-    		         e.printStackTrace();
-    		      }
-
-    			reloadTableData();
-    	}	
+    public void updateTableData(String name, String risk, String remarks) {
+        JTextField nameField = new JTextField(name);
+        nameField.setEditable(false);
+        JTextField riskField = new JTextField(risk);
+        JTextField remarksField = new JTextField(remarks, 40);
+        Object[] message = {"Scenario Name:", nameField, "Risk:", riskField, "Remarks:", remarksField};
+        if (JOptionPane.showConfirmDialog(frame, message, "Update Scenario", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            try {
+                var catalog = loadCatalog();
+                catalog.edit(name, riskField.getText(), remarksField.getText());
+                catalog.save();
+                reloadTableData();
+            } catch (IOException ex) {
+                showCatalogError(ex);
+            }
+        }
     }
 }

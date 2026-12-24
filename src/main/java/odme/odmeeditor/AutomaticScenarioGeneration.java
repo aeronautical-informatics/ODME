@@ -17,10 +17,6 @@ import odme.sampling.SamplingReport;
 import odme.sampling.SamplingOptions;
 import odme.sampling.model.Parameter;
 import odme.sampling.model.Scenario;
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
 import org.w3c.dom.DOMImplementation;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -35,7 +31,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
-import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.ObjectInputStream;
@@ -144,8 +139,8 @@ public final class AutomaticScenarioGeneration {
                 .distinct().forEach(evaluator::validateSyntax);
 
         String prefix = sanitizePrefix(requestedPrefix);
-        JSONArray scenarioCatalog = loadScenarioCatalog(projectModel.projectDirectory);
-        Set<String> existingScenarioNames = loadScenarioNames(scenarioCatalog);
+        ScenarioCatalog scenarioCatalog = ScenarioCatalog.load(projectModel.projectDirectory);
+        Set<String> existingScenarioNames = scenarioCatalog.names();
         int nextIndex = nextScenarioIndex(existingScenarioNames, prefix);
         long usedSeed = seed == null ? new java.security.SecureRandom().nextLong() : seed;
         CurrentModelScenarioBuilder samplingBuilder = new CurrentModelScenarioBuilder();
@@ -161,7 +156,8 @@ public final class AutomaticScenarioGeneration {
                     selectedChildren
             );
             DefaultMutableTreeNode prunedRoot = pruneTree(projectModel.root, null, new ArrayList<>(), generationContext);
-            String combination = buildRemarks(preview.specializations(), selectedChildren);
+            String selections = buildCombination(preview.specializations(), selectedChildren);
+            String combination = describeCombination(selections);
             List<DroppedConstraint> dropped = dropPrunedConstraints(generationContext, samplingBuilder, combination);
             droppedConstraints.addAll(dropped);
             CurrentModelScenarioBuilder.SamplingModel samplingModel =
@@ -179,7 +175,7 @@ public final class AutomaticScenarioGeneration {
             slices.add(new SlicedLatinHypercube.Slice(combination, scenario, scenario.getParameters().stream()
                     .filter(parameter -> !"distribution".equalsIgnoreCase(parameter.getType())).toList(),
                     identities, samplesPerCombination));
-            prepared.add(new PreparedPes(generationContext, prunedRoot, samplingModel,
+            prepared.add(new PreparedPes(generationContext, prunedRoot, samplingModel, selections,
                     combination + skippedConstraintRemarks(dropped)));
         });
 
@@ -203,8 +199,9 @@ public final class AutomaticScenarioGeneration {
                         applySampleValues(generationContext.generatedVariables, pes.model(), sampleRows.get(sampleIndex));
                 writeScenarioFiles(projectModel.projectName, scenarioDirectory, pes.root(),
                         sampledVariables, generationContext.generatedConstraints, generationContext.generatedBehaviours);
-                appendScenarioRecord(scenarioCatalog, scenarioName,
-                        buildSampleRemarks(pes.remarks(), sampleIndex + 1, sampleRows.size()));
+                scenarioCatalog.append(scenarioName,
+                        buildSampleRemarks(pes.remarks(), sampleIndex + 1, sampleRows.size()),
+                        pes.combination(), usedSeed);
 
                 existingScenarioNames.add(scenarioName);
                 createdScenarioNames.add(scenarioName);
@@ -212,7 +209,7 @@ public final class AutomaticScenarioGeneration {
         }
 
         if (!createdScenarioNames.isEmpty()) {
-            saveScenarioCatalog(projectModel.projectDirectory, scenarioCatalog);
+            scenarioCatalog.save();
         }
 
         return new GenerationResult(
@@ -265,8 +262,8 @@ public final class AutomaticScenarioGeneration {
         }
 
         String prefix = sanitizePrefix(requestedPrefix);
-        JSONArray scenarioCatalog = loadScenarioCatalog(projectModel.projectDirectory);
-        Set<String> existingScenarioNames = loadScenarioNames(scenarioCatalog);
+        ScenarioCatalog scenarioCatalog = ScenarioCatalog.load(projectModel.projectDirectory);
+        Set<String> existingScenarioNames = scenarioCatalog.names();
         int nextIndex = nextScenarioIndex(existingScenarioNames, prefix);
         CurrentModelScenarioBuilder samplingBuilder = new CurrentModelScenarioBuilder();
 
@@ -280,7 +277,8 @@ public final class AutomaticScenarioGeneration {
                     selectedChildren
             );
             DefaultMutableTreeNode prunedRoot = pruneTree(projectModel.root, null, new ArrayList<>(), generationContext);
-            String combination = buildRemarks(preview.specializations(), selectedChildren);
+            String selections = buildCombination(preview.specializations(), selectedChildren);
+            String combination = describeCombination(selections);
             List<DroppedConstraint> dropped = dropPrunedConstraints(generationContext, samplingBuilder, combination);
             droppedConstraints.addAll(dropped);
             CurrentModelScenarioBuilder.SamplingModel samplingModel =
@@ -307,15 +305,16 @@ public final class AutomaticScenarioGeneration {
                         applySampleValues(generationContext.generatedVariables, samplingModel, sampleRows.get(rowIndex));
                 writeScenarioFiles(projectModel.projectName, scenarioDirectory, prunedRoot,
                         sampledVariables, generationContext.generatedConstraints, generationContext.generatedBehaviours);
-                appendScenarioRecord(scenarioCatalog, scenarioName,
-                        buildCartesianRemarks(baseRemarks, rowIndex + 1, sampleRows.size(), levelsPerVariable));
+                scenarioCatalog.append(scenarioName,
+                        buildCartesianRemarks(baseRemarks, rowIndex + 1, sampleRows.size(), levelsPerVariable),
+                        selections, null);
 
                 existingScenarioNames.add(scenarioName);
                 createdScenarioNames.add(scenarioName);
             }
         });
 
-        saveScenarioCatalog(projectModel.projectDirectory, scenarioCatalog);
+        scenarioCatalog.save();
 
         return new GenerationResult(
                 projectModel.projectName,
@@ -541,7 +540,7 @@ public final class AutomaticScenarioGeneration {
     }
 
     private record PreparedPes(GenerationContext context, DefaultMutableTreeNode root,
-                               CurrentModelScenarioBuilder.SamplingModel model, String remarks) {}
+                               CurrentModelScenarioBuilder.SamplingModel model, String combination, String remarks) {}
 
     static List<Map<String, String>> generateCartesianRows(
             CurrentModelScenarioBuilder.SamplingModel samplingModel,
@@ -1145,69 +1144,18 @@ public final class AutomaticScenarioGeneration {
         return count;
     }
 
-    private static JSONArray loadScenarioCatalog(Path projectDirectory) throws IOException, ParseException {
-        Path scenariosPath = projectDirectory.resolve("scenarios.json");
-        if (!Files.exists(scenariosPath)) {
-            return new JSONArray();
-        }
-
-        JSONParser parser = new JSONParser();
-        try (FileReader fileReader = new FileReader(scenariosPath.toFile())) {
-            Object parsed = parser.parse(fileReader);
-            if (parsed instanceof JSONArray array) {
-                return array;
-            }
-        }
-        return new JSONArray();
-    }
-
-    private static Set<String> loadScenarioNames(JSONArray catalog) {
-        Set<String> result = new LinkedHashSet<>();
-        for (Object entry : catalog) {
-            if (!(entry instanceof JSONObject entryObject)) {
-                continue;
-            }
-            JSONObject scenarioObject = extractScenarioObject(entryObject);
-            Object name = scenarioObject.get("name");
-            if (name instanceof String nameString && !nameString.isBlank()) {
-                result.add(nameString);
-            }
-        }
-        return result;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void appendScenarioRecord(JSONArray catalog, String scenarioName, String remarks) {
-        JSONObject scenario = new JSONObject();
-        scenario.put("name", scenarioName);
-        scenario.put("risk", "");
-        scenario.put("remarks", remarks);
-
-        JSONObject wrapper = new JSONObject();
-        wrapper.put("scenario", scenario);
-        catalog.add(wrapper);
-    }
-
-    private static JSONObject extractScenarioObject(JSONObject entryObject) {
-        Object wrapped = entryObject.get("scenario");
-        if (wrapped instanceof JSONObject wrappedScenario) {
-            return wrappedScenario;
-        }
-        return entryObject;
-    }
-
-    private static void saveScenarioCatalog(Path projectDirectory, JSONArray catalog) throws IOException {
-        try (FileWriter fileWriter = new FileWriter(projectDirectory.resolve("scenarios.json").toFile())) {
-            fileWriter.write(catalog.toJSONString());
-        }
-    }
-
     private static String buildRemarks(List<SpecializationDescriptor> specializations,
                                        Map<String, String> selectedChildrenBySpecPath) {
-        if (specializations.isEmpty()) {
-            return "Automatically generated from the domain model.";
-        }
+        return describeCombination(buildCombination(specializations, selectedChildrenBySpecPath));
+    }
 
+    private static String describeCombination(String combination) {
+        return combination.isEmpty() ? "Automatically generated from the domain model."
+                : "Automatically generated specialization combination: " + combination;
+    }
+
+    private static String buildCombination(List<SpecializationDescriptor> specializations,
+                                       Map<String, String> selectedChildrenBySpecPath) {
         List<String> selections = new ArrayList<>();
         for (SpecializationDescriptor descriptor : specializations) {
             String selectedChild = selectedChildrenBySpecPath.get(descriptor.pathKey);
@@ -1215,7 +1163,7 @@ public final class AutomaticScenarioGeneration {
                 selections.add(descriptor.label + "=" + selectedChild);
             }
         }
-        return "Automatically generated specialization combination: " + String.join("; ", selections);
+        return String.join("; ", selections);
     }
 
     private static String buildSampleRemarks(String baseRemarks, int sampleIndex, int totalSamples) {
