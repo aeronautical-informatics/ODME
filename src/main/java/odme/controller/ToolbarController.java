@@ -5,14 +5,11 @@ import javax.swing.undo.CannotRedoException;
 import javax.swing.undo.CannotUndoException;
 
 import odme.core.EditorContext;
-import odme.core.FileConvertion;
-import odme.jtreetograph.JtreeToGraphAdd;
 import odme.jtreetograph.JtreeToGraphGeneral;
 import odme.odmeeditor.Console;
 import odme.odmeeditor.ODMEEditor;
 import odme.odmeeditor.XmlUtils;
 import xml.schema.TypeInfoWriter;
-import static odme.odmeeditor.XmlUtils.sesview;
 
 public class ToolbarController {
 
@@ -120,18 +117,8 @@ public class ToolbarController {
     }
     
     public static void validation(){
-        FileConvertion fileConversion = new FileConvertion();
         Console.consoleText.setText(">>");
-
-        if (!ODMEEditor.saveChanges()) return;
-        
-        String path = EditorContext.getInstance().getWorkingDir() + "/ses.xsd";
-        
-        fileConversion.createSES(path);
-        
-        if (!ODMEEditor.prepareXml(true, false)) return;
-        JtreeToGraphAdd.addconstraintToSESStructure();
-        ODMEEditor.sesValidationControl = 1;
+        if (!ODMEEditor.prepareXmlForDisplayOrValidation()) return;
         TypeInfoWriter.validateXML();
 
         XmlUtils.showViewer(EditorContext.getInstance().getFileLocation(), EditorContext.getInstance().getProjName(), "xmlforxsd.xml", XmlUtils.sesview);

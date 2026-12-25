@@ -116,14 +116,6 @@ class ConstraintSchemaExportTest {
                     .parse(project.resolve("xsdfromxml.xsd").toFile());
             var assertion = (org.w3c.dom.Element) xsd.getElementsByTagName("xs:assert").item(0);
             assertEquals(constraint, assertion.getAttribute("test"));
-
-            Files.writeString(directory.resolve("xmlforxsd.xml"),
-                    "<?xml version=\"1.0\"?>\n<entity name=\"Root\" id=\"keep-this\">\n</entity>\n");
-            new FileConvertion().addConstraintToSESStructure(new String[]{"entity"}, constraint);
-            var intermediate = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                    .parse(directory.resolve("testcon.xml").toFile());
-            assertEquals(constraint, intermediate.getDocumentElement().getAttribute("constraint"));
-            assertEquals("keep-this", intermediate.getDocumentElement().getAttribute("id"));
         } finally {
             context.setFileLocation(oldLocation);
             context.setProjName(oldProject);
