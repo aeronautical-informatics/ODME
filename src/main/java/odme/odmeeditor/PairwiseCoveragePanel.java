@@ -1,0 +1,292 @@
+package odme.odmeeditor;
+
+import odme.sampling.PairwiseCoverage.Cell;
+import odme.sampling.PairwiseCoverage.Pair;
+import odme.sampling.PairwiseCoverage.Result;
+import odme.sampling.PairwiseCoverage.State;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.JSplitPane;
+import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
+import javax.swing.SpinnerNumberModel;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.FlowLayout;
+import java.awt.Graphics;
+import java.text.ParseException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+
+final class PairwiseCoveragePanel extends JPanel {
+    private final StructuralCoverageSupport.CoverageContext context;
+    private final JSpinner buckets = new JSpinner(new SpinnerNumberModel(10, 2, 20, 1));
+    private final JLabel summary = new JLabel();
+    private final JTable pairs = new JTable();
+    private final JPanel detail = new JPanel(new BorderLayout());
+    private volatile Result cached;
+
+    static final class Pairs extends AbstractTableModel {
+        private static final String[] HEADERS = {"Parameter 1", "Parameter 2", "Covered", "Gaps", "Unreachable", "Coverage"};
+        private final Result result;
+        private final Map<String, String> labels = new HashMap<>();
+
+        Pairs(Result result) {
+            this.result = result;
+            var names = new HashSet<String>();
+            var repeated = new HashSet<String>();
+            for (var parameter : result.parameters()) {
+                String name = shortName(parameter.path());
+                if (!names.add(name)) repeated.add(name);
+            }
+            for (var parameter : result.parameters()) {
+                String path = parameter.path();
+                String name = shortName(path);
+                labels.put(path, repeated.contains(name) ? qualifiedName(path, name) : name);
+            }
+        }
+
+        private static String shortName(String path) {
+            return path.substring(path.lastIndexOf('/') + 1);
+        }
+
+        private static String qualifiedName(String path, String name) {
+            String[] parts = path.split("/");
+            for (int i = parts.length - 2; i >= 0; i--) {
+                String entity = parts[i];
+                if (!entity.endsWith("Spec") && !entity.endsWith("Dec") && !entity.endsWith("MAsp")) {
+                    return entity + " / " + name;
+                }
+            }
+            return name;
+        }
+
+        String path(int row, int col) {
+            Pair pair = result.pairs().get(row);
+            return col == 0 ? pair.first().path() : pair.second().path();
+        }
+
+        @Override public int getRowCount() { return result.pairs().size(); }
+        @Override public int getColumnCount() { return HEADERS.length; }
+        @Override public String getColumnName(int col) { return HEADERS[col]; }
+        @Override public Class<?> getColumnClass(int col) {
+            return col < 2 ? String.class : col == 5 ? Double.class : Integer.class;
+        }
+        @Override public Object getValueAt(int row, int col) {
+            Pair pair = result.pairs().get(row);
+            return switch (col) {
+                case 0, 1 -> labels.get(path(row, col));
+                case 2 -> pair.covered();
+                case 3 -> pair.gaps();
+                case 4 -> pair.unreachable();
+                case 5 -> pair.percent();
+                default -> throw new IndexOutOfBoundsException();
+            };
+        }
+    }
+
+    static String unreadableNotice(Result result) {
+        return switch (result.unreadable()) {
+            case 0 -> "";
+            case 1 -> "  ·  1 scenario could not be read";
+            default -> String.format(Locale.US, "  ·  %,d scenarios could not be read", result.unreadable());
+        };
+    }
+
+    static String percent(double value) {
+        return Double.isNaN(value) ? "-" : String.format(Locale.US, "%.1f%%", value);
+    }
+
+    PairwiseCoveragePanel(StructuralCoverageSupport.CoverageContext context) {
+        super(new BorderLayout(6, 6));
+        this.context = context;
+        setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        controls.add(new JLabel("Buckets per parameter"));
+        controls.add(buckets);
+        JButton calculate = new JButton("Calculate");
+        controls.add(calculate);
+        JPanel header = new JPanel(new BorderLayout());
+        header.add(controls, BorderLayout.NORTH);
+        header.add(summary, BorderLayout.CENTER);
+        add(header, BorderLayout.NORTH);
+        pairs.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        pairs.setAutoCreateRowSorter(true);
+        pairs.setDefaultRenderer(String.class, new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                                      boolean focus, int row, int col) {
+                super.getTableCellRendererComponent(table, value, selected, focus, row, col);
+                var model = (Pairs) table.getModel();
+                setToolTipText(model.path(table.convertRowIndexToModel(row), table.convertColumnIndexToModel(col)));
+                return this;
+            }
+        });
+        pairs.setDefaultRenderer(Double.class, new DefaultTableCellRenderer() {
+            @Override protected void setValue(Object value) { setText(percent((Double) value)); }
+        });
+        pairs.getSelectionModel().addListSelectionListener(e -> {
+            int row = pairs.getSelectedRow();
+            if (!e.getValueIsAdjusting() && row >= 0 && cached != null) {
+                showPair(cached.pairs().get(pairs.convertRowIndexToModel(row)));
+            }
+        });
+        var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(pairs), detail);
+        split.setResizeWeight(0.42);
+        split.setDividerLocation(170);
+        split.setPreferredSize(new java.awt.Dimension(960, 380));
+        add(split, BorderLayout.CENTER);
+        add(new JLabel("Unreachable by constraint means that no valid point was found in at least 10,000 tries per cell."),
+                BorderLayout.SOUTH);
+        buckets.addChangeListener(e -> clear());
+        calculate.addActionListener(e -> {
+            try {
+                int n = bucketCount();
+                if (cached == null) {
+                    BackgroundTaskRunner.run(this, "Pairwise Coverage", "Checking scenarios and searching reachable cells...",
+                            () -> calculate(n), this::display);
+                }
+            } catch (IllegalArgumentException ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage(), "Pairwise Coverage", JOptionPane.WARNING_MESSAGE);
+            }
+        });
+        clear();
+    }
+
+    int bucketCount() {
+        try {
+            buckets.commitEdit();
+            int value = (Integer) buckets.getValue();
+            if (value < 2 || value > 20) throw new IllegalArgumentException("Use 2 to 20 buckets.");
+            return value;
+        } catch (ParseException ex) {
+            throw new IllegalArgumentException("Enter a whole number from 2 to 20.", ex);
+        }
+    }
+
+    Result calculate(int n) throws Exception {
+        Result result = cached;
+        return result == null ? PairwiseProject.calculate(context, n) : result;
+    }
+
+    private void clear() {
+        cached = null;
+        summary.setText("Calculate to compare every pair of ODD parameters.");
+        pairs.setModel(new Pairs(new Result(java.util.List.of(), java.util.List.of(), 0)));
+        detail.removeAll();
+        detail.revalidate();
+        detail.repaint();
+    }
+
+    void display(Result result) {
+        if (cached == result) return;
+        cached = result;
+        summary.setText(String.format(Locale.US, "%s  ·  %,d of %,d reachable cells  ·  %,d unreachable  ·  "
+                        + "%,d scenarios outside the ODD not counted", percent(result.percent()),
+                result.covered(), result.reachable(), result.unreachable(), result.outside()) + unreadableNotice(result));
+        pairs.setModel(new Pairs(result));
+        for (int i = 0; i < 2; i++) pairs.getColumnModel().getColumn(i).setPreferredWidth(340);
+        if (!result.pairs().isEmpty()) pairs.setRowSelectionInterval(0, 0);
+        else detail.add(new JLabel("Pairwise coverage requires at least two parameters.", JLabel.CENTER));
+    }
+
+    private void showPair(Pair pair) {
+        detail.removeAll();
+        var x = pair.first();
+        var y = pair.second();
+        var model = (Pairs) pairs.getModel();
+        String xName = model.labels.get(x.path());
+        String yName = model.labels.get(y.path());
+        String paths = x.path() + " × " + y.path();
+        var title = new JLabel(xName + " × " + yName);
+        title.setFont(title.getFont().deriveFont(java.awt.Font.BOLD));
+        title.setToolTipText(paths);
+        var axes = new JLabel("Columns: " + xName + "     Rows: " + yName);
+        axes.setToolTipText(paths);
+        var heading = new JPanel(new BorderLayout());
+        heading.add(title, BorderLayout.NORTH);
+        heading.add(axes, BorderLayout.SOUTH);
+        detail.add(heading, BorderLayout.NORTH);
+        var grid = new JTable(new AbstractTableModel() {
+            @Override public int getRowCount() { return y.buckets().size(); }
+            @Override public int getColumnCount() { return x.buckets().size() + 1; }
+            @Override public String getColumnName(int col) {
+                return col == 0 ? "Rows / Columns" : x.buckets().get(col - 1).label();
+            }
+            @Override public Object getValueAt(int row, int col) {
+                return col == 0 ? y.buckets().get(row).label() : pair.cell(col - 1, row);
+            }
+        });
+        grid.getTableHeader().setReorderingAllowed(false);
+        grid.setRowSelectionAllowed(false);
+        grid.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        grid.setRowHeight(26);
+        int max = pair.cells().stream().mapToInt(Cell::count).max().orElse(0);
+        var renderer = new HeatCell(pair, max);
+        for (int col = 0; col < grid.getColumnCount(); col++) {
+            var column = grid.getColumnModel().getColumn(col);
+            int width = grid.getFontMetrics(grid.getFont()).stringWidth(grid.getColumnName(col)) + 24;
+            if (col == 0) {
+                for (var bucket : y.buckets()) {
+                    width = Math.max(width, grid.getFontMetrics(grid.getFont()).stringWidth(bucket.label()) + 20);
+                }
+            } else column.setCellRenderer(renderer);
+            column.setPreferredWidth(Math.max(width, 70));
+        }
+        detail.add(new JScrollPane(grid), BorderLayout.CENTER);
+        detail.add(new JLabel("Green = covered (darker for more scenarios)     Red = gap     Grey hatching = unreachable"),
+                BorderLayout.SOUTH);
+        detail.revalidate();
+        detail.repaint();
+    }
+
+    private static final class HeatCell extends DefaultTableCellRenderer {
+        private final Pair pair;
+        private final int maximum;
+        private boolean hatched;
+
+        HeatCell(Pair pair, int maximum) {
+            this.pair = pair;
+            this.maximum = maximum;
+            setHorizontalAlignment(CENTER);
+        }
+
+        @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                                  boolean focus, int row, int col) {
+            Cell cell = (Cell) value;
+            hatched = cell.state() == State.UNREACHABLE;
+            super.getTableCellRendererComponent(table, hatched ? "" : cell.count(), false, false, row, col);
+            double shade = Math.log1p(cell.count()) / Math.log1p(Math.max(2, maximum));
+            setBackground(switch (cell.state()) {
+                case GAP -> new Color(0xFFB4AE);
+                case UNREACHABLE -> new Color(0xE2E5E9);
+                case COVERED -> new Color(196 - (int) (188 * shade), 242 - (int) (144 * shade),
+                        211 - (int) (151 * shade));
+            });
+            setForeground(shade > .60 ? Color.WHITE : Color.BLACK);
+            setToolTipText(pair.first().path() + " " + pair.first().buckets().get(col - 1).label() + " × "
+                    + pair.second().path() + " " + pair.second().buckets().get(row).label()
+                    + " · " + cell.count() + " scenarios"
+                    + (hatched ? " · " + cell.reason() : ""));
+            return this;
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (hatched) {
+                g.setColor(new Color(0xA6AEB9));
+                for (int i = -getHeight(); i < getWidth(); i += 8) g.drawLine(i, getHeight(), i + getHeight(), 0);
+            }
+        }
+    }
+}

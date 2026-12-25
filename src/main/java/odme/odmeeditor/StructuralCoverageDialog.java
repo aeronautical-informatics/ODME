@@ -1,5 +1,7 @@
 package odme.odmeeditor;
 
+import odme.sampling.PairwiseCoverage;
+
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -32,6 +34,7 @@ import java.util.Locale;
 final class StructuralCoverageDialog extends JDialog {
 
     private final StructuralCoverageSupport.CoverageContext context;
+    private final PairwiseCoveragePanel pairwise;
     private final JTable parameterTable;
     private final DefaultTableModel parameterModel;
 
@@ -97,6 +100,9 @@ final class StructuralCoverageDialog extends JDialog {
         mapTabs.addTab("Advanced: all parameters", new KernelCoverageMapOverviewPanel(context));
         mapTabs.addTab("Advanced: single parameter", new ParameterCoverageMapPanel(context));
         coverageTabs.addTab("Parameter Coverage Map", mapTabs);
+        pairwise = new PairwiseCoveragePanel(context);
+        coverageTabs.addTab("Pairwise Coverage", pairwise);
+        coverageTabs.addChangeListener(e -> instructions.setVisible(coverageTabs.getSelectedComponent() != pairwise));
         add(coverageTabs, BorderLayout.CENTER);
 
         JPanel bottomPanel = new JPanel(new BorderLayout());
@@ -173,17 +179,21 @@ final class StructuralCoverageDialog extends JDialog {
         return rows;
     }
 
+    private record Estimate(StructuralCoverageSupport.CoverageReport report, PairwiseCoverage.Result pairs) {}
+
     private void calculateCoverage() {
         try {
             List<StructuralCoverageSupport.ParameterSelectionRow> rows = selectionRows();
+            int buckets = pairwise.bucketCount();
 
             BackgroundTaskRunner.run(
                     this,
                     "Estimate Coverage",
-                    "Calculating pruning and parameter coverage...",
-                    () -> StructuralCoverageSupport.analyze(context, rows),
-                    report -> {
-                        CoverageReportDialog reportDialog = new CoverageReportDialog(this, report);
+                    "Calculating pruning, parameter and pairwise coverage...",
+                    () -> new Estimate(StructuralCoverageSupport.analyze(context, rows), pairwise.calculate(buckets)),
+                    estimate -> {
+                        pairwise.display(estimate.pairs());
+                        CoverageReportDialog reportDialog = new CoverageReportDialog(this, estimate);
                         reportDialog.setVisible(true);
                     },
                     error -> JOptionPane.showMessageDialog(
@@ -221,8 +231,12 @@ final class StructuralCoverageDialog extends JDialog {
         private static final Color PRUNING_COLOR = new Color(0x1769AA);
         private static final Color PARAMETER_COLOR = new Color(0xE67E22);
 
-        private CoverageReportDialog(JDialog parent, StructuralCoverageSupport.CoverageReport report) {
+        private final PairwiseCoverage.Result pairs;
+
+        private CoverageReportDialog(JDialog parent, Estimate estimate) {
             super(parent, "Estimate Coverage Report", true);
+            var report = estimate.report();
+            pairs = estimate.pairs();
             setLayout(new BorderLayout(10, 10));
 
             JPanel header = new JPanel();
@@ -288,7 +302,8 @@ final class StructuralCoverageDialog extends JDialog {
             container.add(buildHeroCard(report));
             container.add(Box.createVerticalStrut(12));
 
-            JPanel metricGrid = new JPanel(new GridLayout(1, 3, 12, 0));
+            JPanel metricGrid = new JPanel(new GridLayout(1, 4, 10, 0));
+            metricGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
             metricGrid.setOpaque(false);
             metricGrid.add(buildMetricCard(
                     "Overall Coverage",
@@ -313,6 +328,11 @@ final class StructuralCoverageDialog extends JDialog {
                     report.parameterCoveragePercent(),
                     PARAMETER_COLOR
             ));
+            metricGrid.add(buildMetricCard(
+                    "Pairwise Coverage",
+                    "Covered / reachable cells (" + pairs.gaps() + " gaps)",
+                    pairs.covered(), pairs.reachable(), pairs.percent(), new Color(0x6554B5)
+            ));
             container.add(metricGrid);
             container.add(Box.createVerticalStrut(12));
 
@@ -331,6 +351,10 @@ final class StructuralCoverageDialog extends JDialog {
                     + report.uncoveredParameterBins()
                     + " of " + report.totalParameterBins()
                     + " bins"));
+            insightPanel.add(Box.createVerticalStrut(4));
+            insightPanel.add(noteLabel("Pairwise coverage excludes " + pairs.unreachable()
+                    + " unreachable cells and " + pairs.outside() + " scenarios outside the ODD"
+                    + PairwiseCoveragePanel.unreadableNotice(pairs) + "."));
             container.add(insightPanel);
 
             return container;
@@ -389,7 +413,7 @@ final class StructuralCoverageDialog extends JDialog {
             titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD, 14f));
             titleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-            JLabel subtitleLabel = new JLabel("<html><body style='width:240px'>" + subtitle + "</body></html>");
+            JLabel subtitleLabel = new JLabel("<html><body style='width:145px'>" + subtitle + "</body></html>");
             subtitleLabel.setForeground(TEXT_SECONDARY);
             subtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -428,7 +452,7 @@ final class StructuralCoverageDialog extends JDialog {
             progressBar.setForeground(accentColor);
             progressBar.setBackground(new Color(0xE9EEF5));
             progressBar.setBorder(BorderFactory.createEmptyBorder());
-            progressBar.setPreferredSize(new Dimension(260, 22));
+            progressBar.setPreferredSize(new Dimension(165, 22));
             progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 22));
             return progressBar;
         }
@@ -454,7 +478,7 @@ final class StructuralCoverageDialog extends JDialog {
         }
 
         private JLabel noteLabel(String text) {
-            JLabel label = new JLabel("<html><body style='width:900px'>" + text + "</body></html>");
+            JLabel label = new JLabel("<html><body style='width:660px'>" + text + "</body></html>");
             label.setForeground(TEXT_SECONDARY);
             label.setAlignmentX(Component.LEFT_ALIGNMENT);
             return label;
@@ -488,7 +512,7 @@ final class StructuralCoverageDialog extends JDialog {
 
         private JTable buildSummaryTable(StructuralCoverageSupport.CoverageReport report) {
             DefaultTableModel model = new DefaultTableModel(
-                    new Object[]{"Metric", "Covered", "Uncovered", "Total", "Coverage"}, 0);
+                    new Object[]{"Metric", "Covered", "Gaps", "Total / Reachable", "Coverage"}, 0);
             model.addRow(new Object[]{
                     "Pruning Coverage",
                     report.coveredStructuralOptions(),
@@ -502,6 +526,9 @@ final class StructuralCoverageDialog extends JDialog {
                     report.uncoveredParameterBins(),
                     report.totalParameterBins(),
                     formatPercent(report.parameterCoveragePercent())
+            });
+            model.addRow(new Object[]{
+                    "Pairwise Coverage", pairs.covered(), pairs.gaps(), pairs.reachable(), formatPercent(pairs.percent())
             });
             model.addRow(new Object[]{
                     "Overall Coverage",
@@ -556,7 +583,7 @@ final class StructuralCoverageDialog extends JDialog {
         }
 
         private String formatPercent(double value) {
-            return String.format(Locale.US, "%.1f%%", value);
+            return PairwiseCoveragePanel.percent(value);
         }
     }
 }
