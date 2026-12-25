@@ -8,7 +8,13 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Parses a scenario .yaml file into a {@link Scenario} object.
@@ -17,13 +23,8 @@ import java.util.*;
  */
 public class ScenarioParser {
 
-    private List<String> constraintList = new ArrayList<>();
-
     @SuppressWarnings("unchecked")
     public Scenario parse(String yamlFilePath) throws FileNotFoundException {
-        // Reset per-parse to avoid constraint leakage between calls
-        constraintList = new ArrayList<>();
-
         Yaml yaml = new Yaml();
         try (InputStream inputStream = new FileInputStream(yamlFilePath)) {
             Object loaded = yaml.load(inputStream);
@@ -51,9 +52,10 @@ public class ScenarioParser {
                 scenarioData = new LinkedHashMap<>();
             }
 
+            // Remove annotations before deciding whether a node is a categorical option.
+            readMetadata(scenarioData, scenario.getConstraint());
             for (Map.Entry<String, Object> entry : scenarioData.entrySet()) {
                 parseEntity(entry.getKey(), entry.getValue(), scenario);
-                scenario.setConstraint(constraintList);
             }
 
             return scenario;
@@ -61,6 +63,50 @@ public class ScenarioParser {
         } catch (IOException e) {
             throw new RuntimeException("Failed to read YAML file: " + yamlFilePath, e);
         }
+    }
+
+    private void readMetadata(Object node, List<String> constraints) {
+        if (node instanceof Map<?, ?> map) {
+            if (map.containsKey("HasConstraint")) {
+                readConstraints(map.remove("HasConstraint"), constraints);
+            }
+            map.remove("HasSpecialization");
+            map.remove("HasBehavior");
+            for (Object child : map.values()) {
+                readMetadata(child, constraints);
+            }
+        } else if (node instanceof List<?> list) {
+            for (Object item : list) {
+                readMetadata(item, constraints);
+            }
+        }
+    }
+
+    private void readConstraints(Object block, List<String> constraints) {
+        if (!(block instanceof Map<?, ?> entries) || entries.isEmpty()) {
+            throw new IllegalArgumentException("HasConstraint must contain IntraConstraint or InterConstraint.");
+        }
+        for (var entry : entries.entrySet()) {
+            Object key = entry.getKey();
+            if (!"IntraConstraint".equals(key) && !"InterConstraint".equals(key)) {
+                throw new IllegalArgumentException("Unknown HasConstraint key: " + key);
+            }
+            Object value = entry.getValue();
+            if (value instanceof List<?> list && !list.isEmpty()) {
+                for (Object item : list) {
+                    constraints.add(constraintText(key, item));
+                }
+            } else {
+                constraints.add(constraintText(key, value));
+            }
+        }
+    }
+
+    private String constraintText(Object key, Object value) {
+        if (value instanceof String text && !text.isBlank()) {
+            return text;
+        }
+        throw new IllegalArgumentException("HasConstraint." + key + " requires text or a nonempty list of texts.");
     }
 
     @SuppressWarnings("unchecked")
@@ -163,16 +209,6 @@ public class ScenarioParser {
 
     @SuppressWarnings("unchecked")
     private void parseParameter(String entityName, String paramKey, Object paramValue, Scenario scenario) {
-        if ("HasConstraint".equals(paramKey)) {
-            if (paramValue instanceof Map) {
-                Object intra = ((Map<?, ?>) paramValue).get("IntraConstraint");
-                Object inter = ((Map<?, ?>) paramValue).get("InterConstraint");
-                if (intra instanceof String) constraintList.add((String) intra);
-                if (inter instanceof String) constraintList.add((String) inter);
-            }
-            return;
-        }
-
         if (paramValue instanceof Map) {
             Map<String, Object> details = (Map<String, Object>) paramValue;
 

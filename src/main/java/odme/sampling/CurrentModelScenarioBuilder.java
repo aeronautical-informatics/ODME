@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -352,6 +353,17 @@ public class CurrentModelScenarioBuilder {
                             + entry.getKey() + "': " + constraint);
                 }
             }
+        }
+
+        /** Resolve against the full model before checking which bindings survived a table edit. */
+        public List<String> missingFrom(String constraint, TreePath context, Predicate<VariableBinding> present) {
+            List<String> missing = new ArrayList<>();
+            for (var entry : matches(constraint, context).entrySet()) {
+                if (entry.getValue().isEmpty() || !entry.getValue().stream().allMatch(present)) {
+                    missing.add("@" + entry.getKey());
+                }
+            }
+            return missing;
         }
 
         public List<String> missingReferences(String constraint, TreePath context) {

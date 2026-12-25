@@ -1,8 +1,14 @@
 package odme.domain.transform;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Converts XSD data (as parsed by {@link XsdParser}) into a human-readable
@@ -35,48 +41,149 @@ public class XsdToYamlConverter {
      * @return the YAML string
      */
     public String convert(List<String[]> xsdRows) {
+        return render(nodes(xsdRows));
+    }
+
+    /** Group table rows by indentation, keeping the complete entity path and the table order. */
+    public List<Node> nodes(List<String[]> rows) {
+        List<Node> nodes = new ArrayList<>();
+        Deque<Integer> indents = new ArrayDeque<>();
+        List<String> path = new ArrayList<>();
+        for (String[] row : rows) {
+            if (row == null || row.length < 2) {
+                continue;
+            }
+            String name = cell(row, 0).replaceFirst("^-", "").trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            if ("Node".equals(cell(row, 1))) {
+                int indent = countLeadingSpaces(row[0]);
+                while (!indents.isEmpty() && indents.peek() >= indent) {
+                    indents.pop();
+                    path.remove(path.size() - 1);
+                }
+                path.add(name);
+                indents.push(indent);
+                nodes.add(new Node(path, cell(row, 5)));
+            } else if ("Variable".equals(cell(row, 1))) {
+                if (nodes.isEmpty()) {
+                    nodes.add(new Node(List.of(), ""));
+                }
+                nodes.get(nodes.size() - 1).variables.put(name, row);
+            }
+        }
+        return nodes;
+    }
+
+    public String render(List<Node> nodes) {
         StringBuilder yaml = new StringBuilder();
-        // Stack holds pairs: [leading spaces of the node row, YAML level of the node]
-        Deque<int[]> nodeStack = new ArrayDeque<>();
-        int lastNodeLevel = -1;
+        for (Node node : nodes) {
+            node.appendTo(yaml);
+        }
+        return yaml.toString();
+    }
 
-        for (String[] row : xsdRows) {
-            if (row == null || row.length < 2 || row[0] == null) {
-                continue;
-            }
-            String componentName = row[0].replaceAll("^\\s*-?", "").trim();
-            if (componentName.isEmpty()) {
-                continue;
-            }
-            String type = row[1] == null ? "" : row[1].trim();
+    /** A table node can be annotated from the open model without modifying the table. */
+    public static final class Node {
+        private final List<String> path;
+        private final String comment;
+        private final Map<String, String[]> variables = new LinkedHashMap<>();
+        private final List<String> intra = new ArrayList<>();
+        private final List<String> inter = new ArrayList<>();
+        private final Map<String, List<String>> specializations = new LinkedHashMap<>();
+        private final Set<String> behaviors = new LinkedHashSet<>();
 
-            if (type.equals("Node")) {
-                int spaces = countLeadingSpaces(row[0]);
-                while (!nodeStack.isEmpty() && nodeStack.peek()[0] >= spaces) {
-                    nodeStack.pop();
+        private Node(List<String> path, String comment) {
+            this.path = List.copyOf(path);
+            this.comment = comment;
+        }
+
+        public List<String> path() {
+            return path;
+        }
+
+        public boolean hasVariable(String name) {
+            return variables.containsKey(name) && !behaviors.contains(name);
+        }
+
+        public void addConstraint(String text, boolean onAspect) {
+            (onAspect ? inter : intra).add(text);
+        }
+
+        public void addSpecialization(String name, List<String> options) {
+            specializations.put(name, List.copyOf(options));
+        }
+
+        public void addBehavior(String name) {
+            behaviors.add(name);
+        }
+
+        private void appendTo(StringBuilder out) {
+            int level = path.size();
+            String indent = getIndent(level);
+            if (!path.isEmpty()) {
+                out.append(getIndent(level - 1)).append(key(path.get(level - 1))).append(":\n");
+            }
+            if (!comment.isEmpty()) {
+                out.append(indent).append("comment: ").append(quote(comment)).append('\n');
+            }
+            if (!intra.isEmpty() || !inter.isEmpty()) {
+                out.append(indent).append("HasConstraint:\n");
+                appendConstraints(out, indent + "  ", "IntraConstraint", intra);
+                appendConstraints(out, indent + "  ", "InterConstraint", inter);
+            }
+            appendSpecializations(out, indent);
+            appendBehaviors(out, indent);
+            variables.forEach((name, row) -> {
+                if (hasVariable(name)) {
+                    out.append(indent).append(key(name)).append(":\n");
+                    String type = cell(row, 2);
+                    appendDetail(out, level + 1, "type", type.isEmpty() ? "string" : type, false);
+                    appendDetail(out, level + 1, "min", cell(row, 3), true);
+                    appendDetail(out, level + 1, "max", cell(row, 4), true);
+                    appendDetail(out, level + 1, "comment", cell(row, 5), false);
                 }
-                int level = nodeStack.isEmpty() ? 0 : nodeStack.peek()[1] + 1;
-                yaml.append(getIndent(level)).append(key(componentName)).append(":\n");
-                String comment = cell(row, 5);
-                if (!comment.isEmpty()) {
-                    yaml.append(getIndent(level + 1)).append("comment: ").append(quote(comment)).append("\n");
-                }
-                nodeStack.push(new int[]{spaces, level});
-                lastNodeLevel = level;
-            } else if (type.equals("Variable")) {
-                int level = lastNodeLevel + 1;
-                yaml.append(getIndent(level)).append(key(componentName)).append(":");
-                StringBuilder details = new StringBuilder();
-                String dataType = cell(row, 2);
-                appendDetail(details, level + 1, "type", dataType.isEmpty() ? "string" : dataType, false);
-                appendDetail(details, level + 1, "min", cell(row, 3), true);
-                appendDetail(details, level + 1, "max", cell(row, 4), true);
-                appendDetail(details, level + 1, "comment", cell(row, 5), false);
-                yaml.append(details.length() == 0 ? " {}\n" : "\n" + details);
+            });
+        }
+
+        private void appendSpecializations(StringBuilder out, String indent) {
+            if (!specializations.isEmpty()) {
+                out.append(indent).append("HasSpecialization:\n");
+                specializations.forEach((name, options) -> out.append(indent).append("  ").append(key(name))
+                        .append(": ").append(options.stream().map(XsdToYamlConverter::key)
+                                .collect(Collectors.joining(", ", "[", "]"))).append('\n'));
             }
         }
 
-        return yaml.toString();
+        private void appendBehaviors(StringBuilder out, String indent) {
+            if (!behaviors.isEmpty()) {
+                out.append(indent).append("HasBehavior:\n");
+                for (String name : behaviors) {
+                    out.append(indent).append("  ").append(key(name)).append(':');
+                    String note = variables.containsKey(name) ? cell(variables.get(name), 5) : "";
+                    if (!note.isEmpty()) {
+                        out.append(" {comment: ").append(quote(note)).append('}');
+                    }
+                    out.append('\n');
+                }
+            }
+        }
+
+        private static void appendConstraints(StringBuilder out, String indent, String name, List<String> values) {
+            if (values.isEmpty()) {
+                return;
+            }
+            out.append(indent).append(name).append(':');
+            if (values.size() == 1) {
+                out.append(' ').append(quote(values.get(0))).append('\n');
+            } else {
+                out.append('\n');
+                for (String value : values) {
+                    out.append(indent).append("  - ").append(quote(value)).append('\n');
+                }
+            }
+        }
     }
 
     private static void appendDetail(StringBuilder out, int level, String name, String value, boolean numeric) {
