@@ -179,7 +179,7 @@ final class StructuralCoverageDialog extends JDialog {
         return rows;
     }
 
-    private record Estimate(StructuralCoverageSupport.CoverageReport report, PairwiseCoverage.Result pairs) {}
+    private record Estimate(StructuralCoverageSupport.CoverageReport report, PairwiseView pairs) {}
 
     private void calculateCoverage() {
         try {
@@ -231,12 +231,14 @@ final class StructuralCoverageDialog extends JDialog {
         private static final Color PRUNING_COLOR = new Color(0x1769AA);
         private static final Color PARAMETER_COLOR = new Color(0xE67E22);
 
+        private final PairwiseView pairwise;
         private final PairwiseCoverage.Result pairs;
 
         private CoverageReportDialog(JDialog parent, Estimate estimate) {
             super(parent, "Estimate Coverage Report", true);
             var report = estimate.report();
-            pairs = estimate.pairs();
+            pairwise = estimate.pairs();
+            pairs = pairwise.counted();
             setLayout(new BorderLayout(10, 10));
 
             JPanel header = new JPanel();
@@ -264,6 +266,7 @@ final class StructuralCoverageDialog extends JDialog {
             tabs.addTab("Summary", wrapTable(buildSummaryTable(report)));
             tabs.addTab("Structural Details", wrapTable(buildStructuralTable(report)));
             tabs.addTab("Parameter Details", wrapTable(buildParameterTable(report)));
+            tabs.addTab("Pairwise Details", PairwiseCoveragePanel.details(pairwise));
             add(tabs, BorderLayout.CENTER);
 
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
@@ -352,9 +355,13 @@ final class StructuralCoverageDialog extends JDialog {
                     + " of " + report.totalParameterBins()
                     + " bins"));
             insightPanel.add(Box.createVerticalStrut(4));
-            insightPanel.add(noteLabel("Pairwise coverage excludes " + pairs.unreachable()
+            insightPanel.add(noteLabel("Pairwise coverage excludes " + pairwise.all().unreachable()
                     + " unreachable cells and " + pairs.outside() + " scenarios outside the ODD"
                     + PairwiseCoveragePanel.unreadableNotice(pairs) + "."));
+            if (!pairwise.allPairsNote().isEmpty()) {
+                insightPanel.add(Box.createVerticalStrut(4));
+                insightPanel.add(noteLabel(pairwise.allPairsNote()));
+            }
             container.add(insightPanel);
 
             return container;
