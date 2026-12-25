@@ -220,6 +220,13 @@ final class StructuralCoverageDialog extends JDialog {
         return String.format(Locale.US, "%.4f", value).replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 
+    static String pairwiseNote(PairwiseView view) {
+        var pairs = view.counted();
+        return "Pairwise coverage excludes " + pairs.unreachable()
+                + " unreachable cells and " + pairs.outside() + " scenarios outside the ODD"
+                + PairwiseCoveragePanel.unreadableNotice(pairs) + ".";
+    }
+
     private static final class CoverageReportDialog extends JDialog {
 
         private static final Color PAGE_BACKGROUND = new Color(0xF6F8FB);
@@ -355,9 +362,7 @@ final class StructuralCoverageDialog extends JDialog {
                     + " of " + report.totalParameterBins()
                     + " bins"));
             insightPanel.add(Box.createVerticalStrut(4));
-            insightPanel.add(noteLabel("Pairwise coverage excludes " + pairwise.all().unreachable()
-                    + " unreachable cells and " + pairs.outside() + " scenarios outside the ODD"
-                    + PairwiseCoveragePanel.unreadableNotice(pairs) + "."));
+            insightPanel.add(noteLabel(pairwiseNote(pairwise)));
             if (!pairwise.allPairsNote().isEmpty()) {
                 insightPanel.add(Box.createVerticalStrut(4));
                 insightPanel.add(noteLabel(pairwise.allPairsNote()));

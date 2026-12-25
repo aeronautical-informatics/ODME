@@ -5,13 +5,15 @@ import odme.sampling.PairwiseCoverage.Pair;
 import odme.sampling.PairwiseCoverage.Result;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** A filtered view over C1's immutable pairs. No cell or scenario is evaluated here. */
 final class PairwiseView {
-    record Exclusion(Key key, String reason, boolean active) {
+    record Exclusion(Key key, String firstLabel, String secondLabel, String reason, boolean active) {
         String status() { return active ? "" : "Not in the current model"; }
     }
 
@@ -20,6 +22,7 @@ final class PairwiseView {
     private final PairExclusions settings;
     private final List<Pair> ordered;
     private final List<Exclusion> exclusions;
+    private final Map<String, String> labels = new HashMap<>();
 
     PairwiseView(Result all, PairExclusions settings) {
         this.all = all;
@@ -40,10 +43,39 @@ final class PairwiseView {
         counted = excluded.isEmpty() ? all : new Result(all.parameters(), included, all.outside(), all.unreadable());
         included.addAll(excluded);
         ordered = List.copyOf(included);
-        exclusions = settings.reasons().entrySet().stream()
-                .map(e -> new Exclusion(e.getKey(), e.getValue(), active.contains(e.getKey()))).toList();
+        // Count distinct paths once, including parameters retained only in saved exclusions.
+        for (var parameter : all.parameters()) labels.put(parameter.path(), shortName(parameter.path()));
+        for (Key key : settings.reasons().keySet()) {
+            labels.put(key.first(), shortName(key.first()));
+            labels.put(key.second(), shortName(key.second()));
+        }
+        var names = new HashSet<String>();
+        var repeated = new HashSet<String>();
+        for (String name : labels.values()) {
+            if (!names.add(name)) repeated.add(name);
+        }
+        labels.replaceAll((path, name) -> repeated.contains(name) ? qualifiedName(path, name) : name);
+        exclusions = settings.reasons().keySet().stream()
+                .map(key -> new Exclusion(key, label(key.first()), label(key.second()),
+                        settings.reasons().get(key), active.contains(key))).toList();
     }
 
+    private static String shortName(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    private static String qualifiedName(String path, String name) {
+        String[] parts = path.split("/");
+        for (int i = parts.length - 2; i >= 0; i--) {
+            String entity = parts[i];
+            if (!entity.endsWith("Spec") && !entity.endsWith("Dec") && !entity.endsWith("MAsp")) {
+                return entity + " / " + name;
+            }
+        }
+        return name;
+    }
+
+    String label(String path) { return labels.get(path); }
     Result all() { return all; }
     Result counted() { return counted; }
     List<Pair> ordered() { return ordered; }

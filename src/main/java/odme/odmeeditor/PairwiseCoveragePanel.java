@@ -30,8 +30,6 @@ import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.io.IOException;
 import java.text.ParseException;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,7 +39,7 @@ final class PairwiseCoveragePanel extends JPanel {
     private final JSpinner buckets = new JSpinner(new SpinnerNumberModel(10, 2, 20, 1));
     private final JLabel summary = new JLabel();
     private final PairTable pairs = new PairTable();
-    private final JButton exclude = new JButton("Exclude pair.");
+    private final JButton exclude = new JButton("Exclude pair…");
     private final JPanel pairList = new JPanel(new BorderLayout());
     private final JSplitPane split;
     private ExcludedPairsPanel exclusions;
@@ -53,7 +51,6 @@ final class PairwiseCoveragePanel extends JPanel {
                 "Coverage", "State", "Reason"};
         private final PairwiseView view;
         private final boolean details;
-        private final Map<String, String> labels = new HashMap<>();
 
         Pairs(Result result) {
             this(new PairwiseView(result, new PairExclusions(Map.of(), List.of())), false);
@@ -62,32 +59,6 @@ final class PairwiseCoveragePanel extends JPanel {
         Pairs(PairwiseView view, boolean details) {
             this.view = view;
             this.details = details;
-            var names = new HashSet<String>();
-            var repeated = new HashSet<String>();
-            for (var parameter : view.all().parameters()) {
-                String name = shortName(parameter.path());
-                if (!names.add(name)) repeated.add(name);
-            }
-            for (var parameter : view.all().parameters()) {
-                String path = parameter.path();
-                String name = shortName(path);
-                labels.put(path, repeated.contains(name) ? qualifiedName(path, name) : name);
-            }
-        }
-
-        private static String shortName(String path) {
-            return path.substring(path.lastIndexOf('/') + 1);
-        }
-
-        private static String qualifiedName(String path, String name) {
-            String[] parts = path.split("/");
-            for (int i = parts.length - 2; i >= 0; i--) {
-                String entity = parts[i];
-                if (!entity.endsWith("Spec") && !entity.endsWith("Dec") && !entity.endsWith("MAsp")) {
-                    return entity + " / " + name;
-                }
-            }
-            return name;
         }
 
         String path(int row, int col) {
@@ -105,7 +76,7 @@ final class PairwiseCoveragePanel extends JPanel {
         @Override public Object getValueAt(int row, int col) {
             Pair pair = view.ordered().get(row);
             return switch (col) {
-                case 0, 1 -> labels.get(path(row, col));
+                case 0, 1 -> view.label(path(row, col));
                 case 2 -> pair.covered();
                 case 3 -> pair.gaps();
                 case 4 -> pair.unreachable();
@@ -323,16 +294,20 @@ final class PairwiseCoveragePanel extends JPanel {
         pairList.repaint();
     }
 
+    static String summaryText(PairwiseView view) {
+        Result result = view.counted();
+        return String.format(Locale.US, "%s  ·  %,d of %,d reachable cells  ·  %,d unreachable  ·  "
+                        + "%,d scenarios outside the ODD not counted", percent(result.percent()),
+                result.covered(), result.reachable(), result.unreachable(), result.outside())
+                + unreadableNotice(result) + view.exclusionNotice();
+    }
+
     void display(PairwiseView view) {
         if (cached == view) return;
         Pair selected = selectedPair();
         pairs.clearSelection();
         cached = view;
-        Result result = view.counted();
-        summary.setText(String.format(Locale.US, "%s  ·  %,d of %,d reachable cells  ·  %,d unreachable  ·  "
-                        + "%,d scenarios outside the ODD not counted", percent(result.percent()),
-                result.covered(), result.reachable(), view.all().unreachable(), result.outside())
-                + unreadableNotice(result) + view.exclusionNotice());
+        summary.setText(summaryText(view));
         pairs.showRows(new Pairs(view, false));
         showExclusions(view.exclusions());
         if (!view.ordered().isEmpty()) {
@@ -355,8 +330,8 @@ final class PairwiseCoveragePanel extends JPanel {
         var x = pair.first();
         var y = pair.second();
         var model = (Pairs) pairs.getModel();
-        String xName = model.labels.get(x.path());
-        String yName = model.labels.get(y.path());
+        String xName = model.view.label(x.path());
+        String yName = model.view.label(y.path());
         String paths = x.path() + " × " + y.path();
         var title = new JLabel(xName + " × " + yName);
         title.setFont(title.getFont().deriveFont(java.awt.Font.BOLD));

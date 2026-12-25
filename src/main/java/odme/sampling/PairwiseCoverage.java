@@ -1,6 +1,7 @@
 package odme.sampling;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -13,6 +14,7 @@ import java.util.SplittableRandom;
 public final class PairwiseCoverage {
     private static final int TRIALS = 10_000;
     private static final int GENERAL_TRIALS = 128;
+    private static final MathContext LABEL_PRECISION = new MathContext(10);
 
     private PairwiseCoverage() {}
 
@@ -170,7 +172,7 @@ public final class PairwiseCoverage {
     }
 
     private static String number(double value) {
-        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        return BigDecimal.valueOf(value).round(LABEL_PRECISION).stripTrailingZeros().toPlainString();
     }
 
     private record Check(String text, ConstraintEvaluator.Compiled compiled) {}

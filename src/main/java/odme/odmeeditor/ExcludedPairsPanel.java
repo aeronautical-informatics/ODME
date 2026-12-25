@@ -33,8 +33,8 @@ final class ExcludedPairsPanel extends JPanel {
             @Override public Object getValueAt(int row, int column) {
                 var item = entries.get(row);
                 return switch (column) {
-                    case 0 -> item.key().first();
-                    case 1 -> item.key().second();
+                    case 0 -> item.firstLabel();
+                    case 1 -> item.secondLabel();
                     case 2 -> item.active() ? item.reason() : item.status() + " — " + item.reason();
                     default -> throw new IndexOutOfBoundsException();
                 };
@@ -43,7 +43,13 @@ final class ExcludedPairsPanel extends JPanel {
             @Override public String getToolTipText(MouseEvent event) {
                 int row = rowAtPoint(event.getPoint());
                 int col = columnAtPoint(event.getPoint());
-                return row < 0 || col < 0 ? null : getValueAt(row, col).toString();
+                if (row < 0 || col < 0) return null;
+                var key = entries.get(convertRowIndexToModel(row)).key();
+                return switch (convertColumnIndexToModel(col)) {
+                    case 0 -> key.first();
+                    case 1 -> key.second();
+                    default -> getValueAt(row, col).toString();
+                };
             }
         };
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -52,7 +58,7 @@ final class ExcludedPairsPanel extends JPanel {
         add(new JScrollPane(table), BorderLayout.CENTER);
         if (edit != null && remove != null) {
             var buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 4));
-            var editButton = new JButton("Edit reason.");
+            var editButton = new JButton("Edit reason…");
             var removeButton = new JButton("Remove");
             buttons.add(editButton);
             buttons.add(removeButton);

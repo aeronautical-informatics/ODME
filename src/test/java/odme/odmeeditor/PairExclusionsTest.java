@@ -14,6 +14,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +50,51 @@ class PairExclusionsTest {
         assertThat(view.counted().percent()).isEqualTo(100.0);
         assertThat(view.counted().pairs()).containsExactlyElementsOf(all.pairs().subList(1, 3));
         assertThat(view.exclusionNotice()).contains("1 pair excluded");
+    }
+
+    @Test
+    void excludedTableUsesShortNamesAndFullTooltipsEvenForRetiredPaths() throws Exception {
+        PairExclusions.exclude(project, AB, "Reviewed");
+        var retired = new Key("Root/EgoAC/altitude", "Root/IntruderAC/altitude");
+        var view = new PairwiseView(result(), PairExclusions.exclude(project, retired, "Retired"));
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new ExcludedPairsPanel(view.exclusions(), null, null);
+            var scroll = (JScrollPane) ((BorderLayout) panel.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+            var table = (JTable) scroll.getViewport().getView();
+            var pairs = new Pairs(view, false);
+            assertThat(table.getValueAt(0, 0)).isEqualTo(pairs.getValueAt(2, 0)).isEqualTo("A");
+            assertThat(table.getValueAt(0, 1)).isEqualTo("B");
+            assertThat(table.getValueAt(1, 0)).isEqualTo("EgoAC / altitude");
+            assertThat(table.getValueAt(1, 1)).isEqualTo("IntruderAC / altitude");
+            assertThat(table.getValueAt(1, 2).toString()).contains("Not in the current model");
+            table.moveColumn(1, 0);
+            assertThat(tooltip(table, 0, 0)).isEqualTo(AB.second());
+            assertThat(tooltip(table, 1, 1)).isEqualTo(retired.first());
+        });
+    }
+
+    private String tooltip(JTable table, int row, int column) {
+        var cell = table.getCellRect(row, column, true);
+        return table.getToolTipText(new MouseEvent(table, MouseEvent.MOUSE_MOVED, 0, 0,
+                cell.x + 1, cell.y + 1, 0, false));
+    }
+
+    @Test
+    void summaryAndReportOnlyIncludeUnreachableCellsOfCountedPairs() throws Exception {
+        var domain = new Combination(List.of(axis("A"), axis("B"), axis("C")),
+                List.of(new PairwiseCoverage.Rule("@A + @B <= 1", "@A + @B <= 1")), List.of());
+        var all = PairwiseCoverage.calculate(List.of(domain), 10, 0);
+        var ac = new Key("Root/A", "Root/C");
+        assertUnreachable(new PairwiseView(all, PairExclusions.load(project)), 1);
+        assertUnreachable(new PairwiseView(all, PairExclusions.exclude(project, ac, "All reachable")), 1);
+        assertUnreachable(new PairwiseView(all, PairExclusions.exclude(project, AB, "One unreachable")), 0);
+        assertUnreachable(new PairwiseView(all, PairExclusions.remove(project, ac)), 0);
+        assertThat(all.unreachable()).isOne();
+    }
+
+    private void assertUnreachable(PairwiseView view, int expected) {
+        assertThat(PairwiseCoveragePanel.summaryText(view)).contains("  " + expected + " unreachable");
+        assertThat(StructuralCoverageDialog.pairwiseNote(view)).contains("excludes " + expected + " unreachable cells");
     }
 
     @Test
