@@ -2,6 +2,7 @@ package odme.odmeeditor;
 
 // import static odme.odmeeditor.XmlUtils.sesview;
 import odme.core.EditorContext;
+import odme.jtreetograph.JtreeToGraphGeneral;
 import odme.domain.transform.XsdParser;
 import odme.domain.transform.XsdToYamlConverter;
 
@@ -422,8 +423,13 @@ public class ODDManager extends JPanel{
 
     private void exportYaml() {
         String name = EditorContext.getInstance().getProjName() + ".yaml";
-        FileExport.dialog(this).save(name, ODMEEditor::updateState,
-                out -> FileExport.utf8(xsdToYamlConverter.convert(getUpdatedValues())).write(out));
+        if (jt.isEditing() && !jt.getCellEditor().stopCellEditing()) return;
+        FileExport.dialog(this).save(name, out -> {
+            var root = OddYamlExport.modelTree(JtreeToGraphGeneral.getRootNode());
+            String yaml = OddYamlExport.convert(getUpdatedValues(), root, DynamicTree.varMap,
+                    DynamicTree.constraintsList, DynamicTree.behavioursList);
+            FileExport.utf8(yaml).write(out);
+        });
     }
 
 	private void reDoTableInitials() { // this method just does some bugfix (don't ask)
