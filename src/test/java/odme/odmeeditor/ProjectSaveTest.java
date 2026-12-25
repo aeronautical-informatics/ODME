@@ -6,7 +6,10 @@ import com.mxgraph.view.mxGraph;
 import odme.controller.MenuController;
 import odme.core.EditorContext;
 import odme.core.UndoableTreeModel;
+import odme.domain.transform.XsdParser;
+import odme.jtreetograph.JtreeToGraphGeneral;
 import odme.jtreetograph.JtreeToGraphVariables;
+import odme.sampling.ScenarioParser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.swing.JOptionPane;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
+import javax.xml.parsers.DocumentBuilderFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -34,6 +38,7 @@ class ProjectSaveTest {
     private final EditorContext context = EditorContext.getInstance();
     private final String location = context.getFileLocation(), name = context.getProjName(),
             mode = context.getToolMode(), scenario = context.getCurrentScenario(), filename = context.getNewFileName();
+    private final int oldValidationControl = ODMEEditor.sesValidationControl;
     private final mxGraph oldGraph = JtreeToGraphVariables.graph;
     private final UndoableTreeModel oldTreeModel = DynamicTree.treeModel;
     private final String oldProjectName = ProjectTree.projectName;
@@ -79,13 +84,14 @@ class ProjectSaveTest {
         ProjectTree.projectName = oldProjectName;
         ODMEEditor.treePanel = oldTree;
         ODMEEditor.projectPanel = oldProject;
+        ODMEEditor.sesValidationControl = oldValidationControl;
         JtreeToGraphVariables.graph = oldGraph;
         DynamicTree.varMap = variables;
         DynamicTree.constraintsList = constraints;
         DynamicTree.behavioursList = behaviours;
     }
 
-    private void edit() {
+    private TreePath edit() {
         var root = new DefaultMutableTreeNode("Scenario");
         var child = new DefaultMutableTreeNode("Plane");
         root.add(child);
@@ -93,6 +99,45 @@ class ProjectSaveTest {
         DynamicTree.varMap.put(path, "speed,double,110,90,150");
         DynamicTree.constraintsList.put(path, "speed > 90");
         DynamicTree.behavioursList.put(path, "land");
+        return path;
+    }
+
+    @Test
+    void scenarioXmlAndValidationWriteOnlyInsideTheProject() throws Exception {
+        edit();
+        for (String toolMode : List.of("pes", "ses")) {
+            context.setToolMode(toolMode);
+            assertThat(ODMEEditor.prepareXmlForDisplayOrValidation()).isTrue();
+            Path working = Path.of(context.getWorkingDir());
+            assertThat(Files.readString(working.resolve("xmlforxsd.xml"))).contains("name=\"Plane\"");
+            assertThat(Files.size(working.resolve("ses.xsd"))).isPositive();
+            try (var entries = Files.list(temp)) {
+                assertThat(entries).containsExactly(project);
+            }
+        }
+    }
+
+    @Test
+    void preparedModelKeepsItsConstraintsInSchemaAndYaml() throws Exception {
+        var plane = edit();
+        DynamicTree.constraintsList.put(plane, "@speed <= 140");
+        assertThat(ODMEEditor.prepareXmlForDisplayOrValidation()).isTrue();
+        ODMEEditor.fileConversion.xmlToXSDConversion();
+
+        Path schema = project.resolve("xsdfromxml.xsd");
+        var assertions = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(schema.toFile()).getElementsByTagName("xs:assert");
+        assertThat(assertions.getLength()).isEqualTo(2);
+        assertThat(assertions.item(0).getAttributes().getNamedItem("test").getNodeValue()).isEqualTo("speed > 90");
+        assertThat(assertions.item(1).getAttributes().getNamedItem("test").getNodeValue()).isEqualTo("@speed <= 140");
+
+        var table = new XsdParser().readXsd(schema.toString());
+        var root = OddYamlExport.modelTree(JtreeToGraphGeneral.getRootNode());
+        String yaml = OddYamlExport.convert(table, root, DynamicTree.varMap,
+                DynamicTree.constraintsList, DynamicTree.behavioursList);
+        Path output = Files.writeString(project.resolve("Demo.yaml"), yaml);
+        assertThat(new ScenarioParser().parse(output.toString()).getConstraint())
+                .containsExactly("speed > 90", "@speed <= 140");
     }
 
     private void checkEdits(ProjectLoadData data) {

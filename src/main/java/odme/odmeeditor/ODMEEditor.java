@@ -401,6 +401,15 @@ public class ODMEEditor extends JPanel {
         }
     }
 
+    /** Shared preparation for the scenario XML tab and the Validation action. */
+    public static boolean prepareXmlForDisplayOrValidation() {
+        if (!saveChanges()) return false;
+        fileConversion.createSES(EditorContext.getInstance().getWorkingDir() + "/ses.xsd");
+        if (!prepareXml(true, false)) return false;
+        sesValidationControl = 1;
+        return true;
+    }
+
     private void tabbedPaneChange() {
     	
         tabbedPane.addChangeListener(new ChangeListener() {
@@ -415,22 +424,8 @@ public class ODMEEditor extends JPanel {
                 	}
                 	else {
                 		sesview.setTitle("XML");
-                        if (!saveChanges()) return;
-                        
-                    	fileConversion.createSES(fileLocation + "/" + EditorContext.getInstance().getCurrentScenario() + "/ses.xsd");
-                        
-                        if (!prepareXml(true, false)) return;
-                        JtreeToGraphAdd.addconstraintToSESStructure();
-                        sesValidationControl = 1;
-                        //TypeInfoWriter.validateXML();
-//                        if (errorPresentInSES == 1) {
-//                            sesview.textArea
-//                                    .setText("Error presents in the SES. Check console output for details.");
-//                            errorPresentInSES = 0;
-//                        } 
-//                        else {
-                            XmlUtils.showViewer(fileLocation, EditorContext.getInstance().getProjName(), "xmlforxsd.xml", XmlUtils.sesview);
-//                        }
+                        if (!prepareXmlForDisplayOrValidation()) return;
+                        XmlUtils.showViewer(fileLocation, EditorContext.getInstance().getProjName(), "xmlforxsd.xml", XmlUtils.sesview);
                 	}
                 		
 //                		fileConversion.createSES(fileLocation + "/" + EditorContext.getInstance().getCurrentScenario() + "/ses.xsd");

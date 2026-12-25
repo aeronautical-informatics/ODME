@@ -22,13 +22,10 @@ import javax.swing.JOptionPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 
 import com.mxgraph.model.mxCell;
 
-import odme.core.FileConvertion;
 import odme.odmeeditor.DynamicTree;
 import odme.odmeeditor.Main;
 import odme.odmeeditor.ODMEEditor;
@@ -1264,87 +1261,6 @@ public class JtreeToGraphAdd {
         } 
         finally {
             graph.getModel().endUpdate();
-        }
-    }
-    
-    /**
-     * Add constraint to the aspect node in the SES XML structure.
-     */
-    public static void addconstraintToSESStructure() {
-        TreePath keyPath = null;
-        String constraint = "";
-
-        for (TreePath keyPath2 : DynamicTree.constraintsList.keySet()) {
-            keyPath = keyPath2;
-        }
-
-        if (keyPath != null) {
-            DefaultMutableTreeNode currentNode = (DefaultMutableTreeNode) (keyPath.getLastPathComponent());
-            TreeNode[] nodes = currentNode.getPath();
-            int len = nodes.length;
-            String[] sesNodesInPath = new String[len];
-
-            String[] nodesToSelectedNode = new String[100];
-
-            int b = 0;
-
-            for (TreePath key : DynamicTree.constraintsList.keySet()) {
-                int a = 0;
-
-                for (String value : DynamicTree.constraintsList.get(key)) {
-                    DefaultMutableTreeNode currentNode2 =
-                            (DefaultMutableTreeNode) (key.getLastPathComponent());
-
-                    TreeNode[] nodes2 = currentNode2.getPath();
-
-                    if (nodes.length == nodes2.length) {
-                        for (int i = 0; i < nodes.length; i++) {
-
-                            if (nodes[i].toString().equals(nodes2[i].toString())) {
-                                a = 1;
-                            } 
-                            else {
-                                a = 0;
-                            }
-                        }
-                    }
-
-                    if (a == 1) {
-                        nodesToSelectedNode[b] = value;
-                        b++;
-                    }
-                }
-            }
-
-            nodesToSelectedNode =
-                    Arrays.stream(nodesToSelectedNode).filter(s -> (s != null && s.length() > 0))
-                            .toArray(String[]::new);
-
-            for (String con : nodesToSelectedNode) {
-                if (constraint.equals("")) {
-                    constraint = con;
-                }
-                else {
-                    constraint = constraint + ", " + con;
-                }
-            }
-
-            for (int i = 0; i < len; i++) {
-                if (nodes[i].toString().endsWith("Dec")) {
-                    sesNodesInPath[i] = "aspect";
-                }
-                else if (nodes[i].toString().endsWith("MAsp")) {
-                    sesNodesInPath[i] = "multiAspect";
-                } 
-                else if (nodes[i].toString().endsWith("Spec")) {
-                    sesNodesInPath[i] = "specialization";
-                } 
-                else {
-                    sesNodesInPath[i] = "entity";
-                }
-            }
-            FileConvertion fileConvertion = new FileConvertion();
-            fileConvertion.addConstraintToSESStructure(sesNodesInPath, constraint);
         }
     }
     
