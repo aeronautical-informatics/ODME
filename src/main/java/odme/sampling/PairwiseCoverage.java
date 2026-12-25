@@ -81,7 +81,11 @@ public final class PairwiseCoverage {
         public double percent() { return reachable() == 0 ? Double.NaN : 100.0 * covered / reachable(); }
     }
 
-    public record Result(List<Parameter> parameters, List<Pair> pairs, int outside) {
+    public record Result(List<Parameter> parameters, List<Pair> pairs, int outside, int unreadable) {
+        public Result(List<Parameter> parameters, List<Pair> pairs, int outside) {
+            this(parameters, pairs, outside, 0);
+        }
+
         public Result {
             parameters = List.copyOf(parameters);
             pairs = List.copyOf(pairs);
@@ -94,7 +98,7 @@ public final class PairwiseCoverage {
         public double percent() { return reachable() == 0 ? Double.NaN : 100.0 * covered() / reachable(); }
     }
 
-    public static Result calculate(List<Combination> combinations, int buckets, int unmatched) {
+    public static Result calculate(List<Combination> combinations, int buckets, int unreadable) {
         if (buckets < 2 || buckets > 20) throw new IllegalArgumentException("Use 2 to 20 buckets.");
         var groups = new LinkedHashMap<String, List<Variable>>();
         for (var combination : combinations) {
@@ -112,7 +116,7 @@ public final class PairwiseCoverage {
         var random = new SplittableRandom(0x0DDE);
         var compiled = new HashMap<String, ConstraintEvaluator.Compiled>();
         var domains = new ArrayList<Domain>();
-        int outside = unmatched;
+        int outside = 0;
         for (var combination : combinations) {
             var domain = new Domain(combination, parameters, compiled);
             domains.add(domain);
@@ -130,7 +134,7 @@ public final class PairwiseCoverage {
         }
         var pairs = grids.stream().map(grid -> grid.finish(domains, random))
                 .sorted(Comparator.comparingDouble(Pair::percent)).toList(); // NaN sorts last
-        return new Result(parameters, pairs, outside);
+        return new Result(parameters, pairs, outside, unreadable);
     }
 
     private static boolean varies(List<Variable> group) {

@@ -303,6 +303,7 @@ final class StructuralCoverageDialog extends JDialog {
             container.add(Box.createVerticalStrut(12));
 
             JPanel metricGrid = new JPanel(new GridLayout(1, 4, 10, 0));
+            metricGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
             metricGrid.setOpaque(false);
             metricGrid.add(buildMetricCard(
                     "Overall Coverage",
@@ -352,7 +353,8 @@ final class StructuralCoverageDialog extends JDialog {
                     + " bins"));
             insightPanel.add(Box.createVerticalStrut(4));
             insightPanel.add(noteLabel("Pairwise coverage excludes " + pairs.unreachable()
-                    + " unreachable cells and " + pairs.outside() + " scenarios outside the ODD."));
+                    + " unreachable cells and " + pairs.outside() + " scenarios outside the ODD"
+                    + PairwiseCoveragePanel.unreadableNotice(pairs) + "."));
             container.add(insightPanel);
 
             return container;
@@ -476,7 +478,7 @@ final class StructuralCoverageDialog extends JDialog {
         }
 
         private JLabel noteLabel(String text) {
-            JLabel label = new JLabel("<html><body style='width:900px'>" + text + "</body></html>");
+            JLabel label = new JLabel("<html><body style='width:660px'>" + text + "</body></html>");
             label.setForeground(TEXT_SECONDARY);
             label.setAlignmentX(Component.LEFT_ALIGNMENT);
             return label;

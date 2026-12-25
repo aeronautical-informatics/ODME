@@ -8,11 +8,13 @@ import odme.sampling.PairwiseCoverage.Combination;
 import odme.sampling.PairwiseCoverage.Rule;
 import odme.sampling.PairwiseCoverage.Variable;
 import org.w3c.dom.Element;
+import org.xml.sax.SAXException;
 
 import javax.swing.tree.TreePath;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -52,18 +54,24 @@ final class PairwiseProject {
             // when no combination was stored.
             stored.put(entry.name(), java.util.Objects.toString(entry.data().get("combination"), ""));
         }
-        int unmatched = 0;
+        int unreadable = 0;
         for (var ref : context.scenarioReferences()) {
             String name = ref.scenarioName();
-            Path base = directory.resolve(name).resolve(context.projectName());
-            var selected = select(variants, stored.getOrDefault(name, ""), base);
-            if (selected == null || !Files.isDirectory(base.getParent())) {
-                unmatched++;
-            } else {
+            try {
+                Path base = directory.resolve(name).resolve(context.projectName());
+                var selected = select(variants, stored.getOrDefault(name, ""), base);
+                if (selected == null) {
+                    unreadable++;
+                    continue;
+                }
                 selected.addSample(base);
+            } catch (IOException | SAXException | ClassNotFoundException
+                     | ClassCastException | InvalidPathException | SecurityException ex) {
+                // A missing folder, unreadable variables or broken scenario tree is not an ODD violation.
+                unreadable++;
             }
         }
-        return PairwiseCoverage.calculate(variants.stream().map(Variant::combination).toList(), buckets, unmatched);
+        return PairwiseCoverage.calculate(variants.stream().map(Variant::combination).toList(), buckets, unreadable);
     }
 
     private static Set<String> readTree(Path file, Map<String, List<String>> specs) throws Exception {
@@ -217,7 +225,8 @@ final class PairwiseProject {
         }
 
         void addSample(Path base) throws IOException, ClassNotFoundException {
-            var metadata = DynamicTree.readSerializedMultimapIfExists(Path.of(base + ".ssdvar").toFile());
+            var metadata = DynamicTree.readSerializedMultimap(Path.of(base + ".ssdvar").toFile());
+            if (metadata == null) throw new IOException("Missing scenario variables in " + base + ".ssdvar");
             var values = new HashMap<String, Double>();
             metadata.forEach((key, raw) -> {
                 String[] parts = raw.split(",", 4);

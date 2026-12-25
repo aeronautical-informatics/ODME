@@ -282,4 +282,55 @@ class PairwiseCoverageTest {
         assertThat(r.pairs()).hasSize(91);
         assertThat(r.unreachable()).isEqualTo(25);
     }
+
+    @Test
+    void uniqueNamesOmitPathsAndTypesButKeepFullTooltips() throws Exception {
+        tree = "<Root><runwaySpec><A/><B/></runwaySpec><Weather/></Root>";
+        vars.add("Root/Weather:VisibilityM,double,100,0,500");
+        var result = calculate();
+        var table = new PairwiseCoveragePanel.Pairs(result);
+        assertThat(table.getValueAt(0, 0)).isEqualTo("runwaySpec");
+        assertThat(table.getValueAt(0, 1)).isEqualTo("VisibilityM");
+        assertThat(table.path(0, 1)).isEqualTo("Root/Weather/VisibilityM");
+        assertThat(PairwiseCoveragePanel.unreadableNotice(result)).isEmpty();
+    }
+
+    @Test
+    void duplicateNamesIncludeTheirEntities() throws Exception {
+        tree = "<Root><TrafficDec><EgoAC/><IntruderAC/></TrafficDec></Root>";
+        vars.add("Root/TrafficDec/EgoAC:altitude,double,100,0,500");
+        vars.add("Root/TrafficDec/IntruderAC:altitude,double,200,0,500");
+        var table = new PairwiseCoveragePanel.Pairs(calculate());
+        assertThat(table.getValueAt(0, 0)).isEqualTo("EgoAC / altitude");
+        assertThat(table.getValueAt(0, 1)).isEqualTo("IntruderAC / altitude");
+        assertThat(table.path(0, 0)).isEqualTo("Root/TrafficDec/EgoAC/altitude");
+    }
+
+    @Test
+    void missingFolderIsUnreadableAndDoesNotCountAsOutside() throws Exception {
+        xy();
+        scenarios.add(new ScenarioReference("Missing", Set.of()));
+        var result = calculate();
+        assertThat(result.unreadable()).isOne();
+        assertThat(result.outside()).isZero();
+        assertThat(result.covered()).isZero();
+    }
+
+    @Test
+    void unreadableInputsDoNotPreventCountingOtherScenarios() throws Exception {
+        options();
+        vars.add("Root:x,double,0,0,10");
+        Files.createDirectory(project.resolve("NoVariables"));
+        scenarios.add(new ScenarioReference("NoVariables", Set.of()));
+        catalog.add("{\"scenario\":{\"name\":\"NoVariables\",\"combination\":\"ModeSpec=A\"}}");
+        Files.writeString(sample("ModeSpec=A").resolve("Demo.ssdvar"), "corrupt");
+        sample("ModeSpec=Unknown", "Root:x,double,1");
+        sample("ModeSpec=B", "Root:x,double,11");
+        sample("ModeSpec=A", "Root:x,double,2");
+        var result = calculate();
+        assertThat(result.unreadable()).isEqualTo(3);
+        assertThat(result.outside()).isOne();
+        assertThat(result.covered()).isOne();
+        assertThat(PairwiseCoveragePanel.unreadableNotice(result)).contains("3 scenarios could not be read");
+    }
 }
