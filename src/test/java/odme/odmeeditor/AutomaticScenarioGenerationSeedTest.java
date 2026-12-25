@@ -36,9 +36,21 @@ class AutomaticScenarioGenerationSeedTest {
     @ParameterizedTest
     @EnumSource(Fallback.class)
     void sameSeedProducesIdenticalScenarioFilesAcrossProjects(Fallback fallback) throws Exception {
+        compareSeededProjects(fallback, false);
+    }
+
+    @Test
+    void pairExclusionsDoNotChangeAnyGeneratedBytes() throws Exception {
+        compareSeededProjects(Fallback.RESAMPLE, true);
+    }
+
+    private void compareSeededProjects(Fallback fallback, boolean exclude) throws Exception {
         SamplingOptions options = new SamplingOptions(fallback, 200);
         Path first = createProject("first");
         Path replay = createProject("replay");
+        if (exclude) {
+            PairExclusions.exclude(replay, new PairExclusions.Key("Scenario/ModeSpec", "Scenario/Speed"), "Not relevant");
+        }
         EditorContext context = EditorContext.getInstance();
         String oldLocation = context.getFileLocation();
         String oldProject = context.getProjName();

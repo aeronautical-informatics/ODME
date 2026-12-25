@@ -136,6 +136,24 @@ class PairwiseCoverageTest {
     }
 
     @Test
+    void roundsRangeLabelsToTenSignificantDigitsWithoutMovingBoundaries() throws Exception {
+        double low = -26.700000000000003;
+        double high = 0.0001234567890678;
+        vars.add("Root:x,double,0," + low + "," + high);
+        var x = calculate().parameters().get(0);
+        var first = x.buckets().get(0);
+        var last = x.buckets().get(9);
+        assertThat(first.label()).startsWith("[-26.7, ");
+        assertThat(last.label()).endsWith(", 0.0001234567891]");
+        assertThat(first.low()).isEqualTo(low);
+        assertThat(last.high()).isEqualTo(high);
+        double edge = low + (high - low) / 10;
+        assertThat(first.high()).isEqualTo(Math.nextDown(edge));
+        assertThat(x.index(Math.nextDown(edge))).isZero();
+        assertThat(x.index(edge)).isOne();
+    }
+
+    @Test
     void assignsEachBoundaryOnceIncludingMaximum() throws Exception {
         xy();
         for (int i = 0; i <= 10; i++) sample("", "Root:x,double," + i, "Root:y,double," + i);
