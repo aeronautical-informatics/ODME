@@ -36,24 +36,18 @@ class AutomaticScenarioGenerationSeedTest {
     @ParameterizedTest
     @EnumSource(Fallback.class)
     void sameSeedProducesIdenticalScenarioFilesAcrossProjects(Fallback fallback) throws Exception {
-        compareSeededProjects(fallback, false, false);
+        compareSeededProjects(fallback, replay -> {});
     }
 
     @Test
     void pairExclusionsDoNotChangeAnyGeneratedBytes() throws Exception {
-        compareSeededProjects(Fallback.RESAMPLE, true, false);
+        compareSeededProjects(Fallback.RESAMPLE, replay -> PairExclusions.exclude(replay,
+                new PairExclusions.Key("Scenario/ModeSpec", "Scenario/Speed"), "Not relevant"));
     }
 
     @Test
     void saveAsCopiesOperationalScenariosWithoutChangingGeneratedBytes() throws Exception {
-        compareSeededProjects(Fallback.RESAMPLE, false, true);
-    }
-
-    private void compareSeededProjects(Fallback fallback, boolean exclude, boolean operational) throws Exception {
-        SamplingOptions options = new SamplingOptions(fallback, 200);
-        Path first = createProject("first");
-        Path replay = createProject("replay");
-        if (operational) {
+        compareSeededProjects(Fallback.RESAMPLE, replay -> {
             var source = Files.createDirectory(directory.resolve("source"));
             OperationalScenarios.copyForSaveAs(source, replay);
             Path copy = replay.resolve("operational_scenarios.json");
@@ -63,10 +57,30 @@ class AutomaticScenarioGenerationSeedTest {
             descriptions.save(false);
             OperationalScenarios.copyForSaveAs(source, replay);
             assertArrayEquals(Files.readAllBytes(source.resolve("operational_scenarios.json")), Files.readAllBytes(copy));
-        }
-        if (exclude) {
-            PairExclusions.exclude(replay, new PairExclusions.Key("Scenario/ModeSpec", "Scenario/Speed"), "Not relevant");
-        }
+        });
+    }
+
+    @Test
+    void linkedRequirementsDoNotChangeAnyGeneratedBytes() throws Exception {
+        compareSeededProjects(Fallback.RESAMPLE, replay -> {
+            var data = OperationalScenarios.load(replay);
+            data.add().put("name", "Approach").put("description", "Cloud break-out");
+            data.addRequirement().put("text", "The function shall report runway visibility.");
+            data.setLinked(0, "OS-1", true);
+            data.save(false);
+        });
+    }
+
+    @FunctionalInterface
+    private interface ReplaySetup {
+        void prepare(Path replay) throws Exception;
+    }
+
+    private void compareSeededProjects(Fallback fallback, ReplaySetup setup) throws Exception {
+        SamplingOptions options = new SamplingOptions(fallback, 200);
+        Path first = createProject("first");
+        Path replay = createProject("replay");
+        setup.prepare(replay);
         EditorContext context = EditorContext.getInstance();
         String oldLocation = context.getFileLocation();
         String oldProject = context.getProjName();

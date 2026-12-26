@@ -12,6 +12,8 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /** Project-level descriptions. Opening this dialog never saves or switches the active model. */
@@ -27,6 +29,10 @@ public final class OperationalScenarioDialog extends JDialog {
 
     private final OperationalScenarios data;
     private final String title;
+    private final String project;
+    private final JTabbedPane tabs = new JTabbedPane();
+    private final OperationalRequirementsPanel requirements;
+    private final OperationalLinks links;
     private final ScenarioListModel listModel = new ScenarioListModel();
     private final JTable list;
     private final JButton duplicate = new JButton("Duplicate");
@@ -55,7 +61,10 @@ public final class OperationalScenarioDialog extends JDialog {
     private OperationalScenarioDialog(JFrame owner, String project, Input input) {
         super(owner, TITLE + " — " + project, true);
         title = getTitle();
+        this.project = project;
         data = input.data();
+        links = new OperationalLinks(data, this::markChanged);
+        requirements = new OperationalRequirementsPanel(data, this::markChanged);
         list = new JTable(listModel);
         id.setEditable(false);
         category.setEditable(true);
@@ -72,13 +81,23 @@ public final class OperationalScenarioDialog extends JDialog {
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, navigation(), details);
         split.setDividerLocation(340);
         split.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
-        add(split, BorderLayout.CENTER);
+        tabs.addTab("Scenarios", split);
+        tabs.addTab("Requirements", requirements);
+        tabs.addChangeListener(e -> {
+            commit();
+            if (tabs.getSelectedComponent() == requirements) requirements.refreshLinks();
+            else if (current >= 0) links.showRequirements(id.getText());
+        });
+        add(tabs, BorderLayout.CENTER);
         var actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
+        var export = new JButton("Export XML…");
+        export.addActionListener(e -> exportXml());
         var save = new JButton("Save");
         var close = new JButton("Close");
         save.addActionListener(e -> save());
         close.addActionListener(e -> closeEditor());
         actions.add(new JLabel("* Required"));
+        actions.add(export);
         actions.add(save);
         actions.add(close);
         add(actions, BorderLayout.SOUTH);
@@ -121,14 +140,14 @@ public final class OperationalScenarioDialog extends JDialog {
         return panel;
     }
 
-    private static JTextArea multiline() {
+    static JTextArea multiline() {
         var text = new JTextArea(3, 32);
         text.setLineWrap(true);
         text.setWrapStyleWord(true);
         return text;
     }
 
-    private JPanel form() {
+    static JPanel editorForm() {
         var form = new JPanel(new GridBagLayout()) {
             // Let the viewport determine the width even with long names and reasons.
             @Override public Dimension getPreferredSize() {
@@ -138,6 +157,11 @@ public final class OperationalScenarioDialog extends JDialog {
             }
         };
         form.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        return form;
+    }
+
+    private JPanel form() {
+        var form = editorForm();
         var general = new JPanel(new GridBagLayout());
         general.setBorder(BorderFactory.createTitledBorder("General"));
         field(general, 0, 0, "ID", id);
@@ -155,22 +179,23 @@ public final class OperationalScenarioDialog extends JDialog {
         place(form, general, 0, 0, 1, 1);
         place(form, conditions, 1, 0, 1, 1);
         place(form, events, 2, 0, 1, 1);
+        place(form, links, 3, 0, 1, 1);
         var outside = new JPanel(new BorderLayout(6, 4));
         outside.add(intended, BorderLayout.NORTH);
         outside.add(new JLabel("Reason"), BorderLayout.WEST);
         outside.add(reason, BorderLayout.CENTER);
-        place(form, outside, 3, 0, 1, 1);
+        place(form, outside, 4, 0, 1, 1);
         return form;
     }
 
-    private static void field(JPanel panel, int row, int col, String text, JComponent input) {
+    static void field(JPanel panel, int row, int col, String text, JComponent input) {
         var label = new JLabel(text);
         label.setLabelFor(input);
         place(panel, label, row, col, 1, 0);
         place(panel, input, row, col + 1, 1, 1);
     }
 
-    private static void place(JPanel panel, Component child, int row, int col, int width, double weight) {
+    static void place(JPanel panel, Component child, int row, int col, int width, double weight) {
         var c = new GridBagConstraints();
         c.gridx = col;
         c.gridy = row;
@@ -204,15 +229,18 @@ public final class OperationalScenarioDialog extends JDialog {
     }
 
     private void listen(JTextComponent field, Runnable update) {
+        onTextChange(field, () -> {
+            if (loading || current < 0) return;
+            update.run();
+            markChanged();
+        });
+    }
+
+    static void onTextChange(JTextComponent field, Runnable update) {
         field.getDocument().addDocumentListener(new DocumentListener() {
-            private void edit() {
-                if (loading || current < 0) return;
-                update.run();
-                markChanged();
-            }
-            public void insertUpdate(DocumentEvent e) { edit(); }
-            public void removeUpdate(DocumentEvent e) { edit(); }
-            public void changedUpdate(DocumentEvent e) { edit(); }
+            public void insertUpdate(DocumentEvent e) { update.run(); }
+            public void removeUpdate(DocumentEvent e) { update.run(); }
+            public void changedUpdate(DocumentEvent e) { update.run(); }
         });
     }
 
@@ -250,6 +278,7 @@ public final class OperationalScenarioDialog extends JDialog {
             list.setRowSelectionInterval(index, index);
             list.scrollRectToVisible(list.getCellRect(index, 0, true));
             id.setText(item.path("id").asText());
+            links.showRequirements(id.getText());
             category.getModel().setSelectedItem(item.path("category").asText());
             fields.forEach((key, field) -> {
                 field.setText(item.path(key).asText());
@@ -279,10 +308,24 @@ public final class OperationalScenarioDialog extends JDialog {
         name.selectAll();
     }
 
+    static boolean confirmDelete(Component parent, String label, List<String> linked) {
+        String question = "Delete " + label + " from this project?";
+        Object message = question;
+        if (!linked.isEmpty()) {
+            var names = new JTextArea(String.join("\n", linked), Math.min(8, linked.size()), 36);
+            names.setEditable(false);
+            names.setCaretPosition(0);
+            message = new Object[]{question, "This will also remove links to", new JScrollPane(names)};
+        }
+        return JOptionPane.showConfirmDialog(parent, message, TITLE,
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
     private void deleteCurrent() {
         commit();
-        if (JOptionPane.showConfirmDialog(this, "Delete " + id.getText() + " from this project?",
-                TITLE, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+        if (!confirmDelete(this, OperationalScenarios.label(data.get(current)), data.linkedRequirements(id.getText()))) {
+            return;
+        }
         int removed = current;
         loading = true;
         try {
@@ -309,7 +352,12 @@ public final class OperationalScenarioDialog extends JDialog {
             setTitle(title);
             return true;
         } catch (OperationalScenarios.InvalidScenario invalid) {
+            tabs.setSelectedIndex(0);
             select(invalid.index());
+            JOptionPane.showMessageDialog(this, invalid.getMessage(), TITLE, JOptionPane.WARNING_MESSAGE);
+        } catch (OperationalScenarios.InvalidRequirement invalid) {
+            tabs.setSelectedComponent(requirements);
+            requirements.select(invalid.index());
             JOptionPane.showMessageDialog(this, invalid.getMessage(), TITLE, JOptionPane.WARNING_MESSAGE);
         } catch (IOException | SecurityException ex) {
             JOptionPane.showMessageDialog(this, "Could not save " + OperationalScenarios.FILE + ". " + ex.getMessage(),
@@ -318,11 +366,26 @@ public final class OperationalScenarioDialog extends JDialog {
         return false;
     }
 
+    private void exportXml() {
+        commit();
+        if (dirty && (JOptionPane.showConfirmDialog(this, "Save changes before exporting XML?", TITLE,
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION || !save())) return;
+
+        var omitted = new ArrayList<String>();
+        var dialog = FileExport.dialog(this);
+        var export = new FileExport(dialog.select(), dialog.replace(), path -> {
+            if (omitted.isEmpty()) dialog.success().accept(path);
+            else JOptionPane.showMessageDialog(this, "Saved " + path + "\nSkipped links to missing scenarios\n"
+                    + String.join("\n", omitted), TITLE, JOptionPane.WARNING_MESSAGE);
+        }, dialog.error());
+        export.save("operational_scenarios.xml", out -> omitted.addAll(OperationalScenarioXml.write(data, project, out)));
+    }
+
     private void closeEditor() {
         commit();
         if (dirty) {
             String[] options = {"Save", "Don't save", "Cancel"};
-            int choice = JOptionPane.showOptionDialog(this, "Save changes to operational scenarios?", TITLE,
+            int choice = JOptionPane.showOptionDialog(this, "Save changes to operational scenarios and requirements?", TITLE,
                     JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
             if (choice != 1 && (choice != 0 || !save())) return;
         }
