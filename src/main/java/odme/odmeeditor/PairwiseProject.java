@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -94,6 +95,21 @@ final class PairwiseProject {
         return variants.stream().filter(v -> v.choices.entrySet().stream()
                         .noneMatch(e -> omitted.contains(e.getKey() + "/" + e.getValue())))
                 .map(v -> v.combination(members)).toList();
+    }
+
+    /** Read paths directly from the saved model, without expanding combinations or filtering fixed ranges. */
+    static List<String> savedParameterPaths(Path project, String name) throws Exception {
+        var specs = new LinkedHashMap<String, List<String>>();
+        var nodes = readTree(project.resolve(name + ".xml"), specs);
+        var paths = new LinkedHashSet<>(specs.keySet());
+        var metadata = DynamicTree.readSerializedMultimapIfExists(project.resolve(name + ".ssdvar").toFile());
+        metadata.forEach((key, raw) -> {
+            String original = path(key);
+            if (!nodes.contains(pruned(original))) return;
+            String variable = raw.split(",", 2)[0].trim();
+            if (!variable.isEmpty()) paths.add(axis(original) + "/" + variable);
+        });
+        return List.copyOf(paths);
     }
 
     private static Set<String> readTree(Path file, Map<String, List<String>> specs) throws Exception {

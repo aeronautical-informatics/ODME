@@ -51,6 +51,8 @@ import odme.odmeeditor.Main;
 import odme.odmeeditor.NewProject;
 import odme.odmeeditor.ODDManager;
 import odme.odmeeditor.ODMEEditor;
+import odme.odmeeditor.OperationalScenarioDialog;
+import odme.odmeeditor.OperationalScenarios;
 import odme.odmeeditor.ProjectTree;
 import odme.odmeeditor.ScenarioList;
 import odme.odmeeditor.Variable;
@@ -86,6 +88,7 @@ public class MenuController {
     public Runnable actionFor(String action) {
         return switch (action) {
             case "Save" -> () -> ODMEEditor.saveFunc(true, message);
+            case "Operational Scenario Editor" -> this::openOperationalScenarios;
             case "Save Scenario" -> this::saveScenario;
             case "Scenarios List" -> () -> new ScenarioList().createScenarioListWindow();
             case "Execution" -> this::openExecutionWindow;
@@ -104,6 +107,23 @@ public class MenuController {
             case "Run Python Plugin..." -> this::runPythonPlugin;
             default -> null;
         };
+    }
+
+    private void openOperationalScenarios() {
+        var context = EditorContext.getInstance();
+        String name = context.getProjName();
+        String location = context.getFileLocation();
+        if (name != null && !name.isBlank() && location != null && !location.isBlank()) {
+            Path project = Path.of(location, name);
+            // Startup creates an empty Main directory even before a project is opened.
+            boolean placeholder = "Main".equals(name) && !"Main".equals(ProjectTree.projectName)
+                    && !Files.isRegularFile(project.resolve("Main.xml"));
+            if (Files.isDirectory(project) && !placeholder) {
+                OperationalScenarioDialog.open(mainFrame, project, name);
+                return;
+            }
+        }
+        message.accept("Open or save a project first.", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void cImportFunc() {
@@ -245,7 +265,7 @@ public class MenuController {
             context.setProjName(newName);
             context.setNewFileName(newName);
             ODMEEditor.projectPanel.changeCurrentProjectFileName(newName, oldName);
-            if (!ODMEEditor.saveFunc(true, message)) {
+            if (!ODMEEditor.saveFunc(false, message)) {
                 context.setFileLocation(oldLocation);
                 context.setProjName(oldName);
                 context.setNewFileName(oldFilename);
@@ -255,6 +275,13 @@ public class MenuController {
             ProjectTree.projectName = newName;
             ODMEEditor.fileLocation = "ses".equals(context.getToolMode())
                     ? context.getFileLocation() : context.getProjectDir();
+            try {
+                OperationalScenarios.copyForSaveAs(Path.of(oldLocation, oldName), selected.toPath());
+                message.accept("Saved Successfully.", JOptionPane.INFORMATION_MESSAGE);
+            } catch (IOException | SecurityException ex) {
+                message.accept("Project saved, but could not copy operational_scenarios.json. " + ex.getMessage(),
+                        JOptionPane.ERROR_MESSAGE);
+            }
         }
     }
     

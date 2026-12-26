@@ -22,7 +22,7 @@ final class PairwiseView {
     private final PairExclusions settings;
     private final List<Pair> ordered;
     private final List<Exclusion> exclusions;
-    private final Map<String, String> labels = new HashMap<>();
+    private final Map<String, String> labels;
 
     PairwiseView(Result all, PairExclusions settings) {
         this(all, settings, all);
@@ -48,17 +48,13 @@ final class PairwiseView {
         included.addAll(excluded);
         ordered = List.copyOf(included);
         // Count distinct paths once, including parameters retained only in saved exclusions.
-        for (var parameter : all.parameters()) labels.put(parameter.path(), shortName(parameter.path()));
+        var paths = new HashSet<String>();
+        for (var parameter : all.parameters()) paths.add(parameter.path());
         for (Key key : settings.reasons().keySet()) {
-            labels.put(key.first(), shortName(key.first()));
-            labels.put(key.second(), shortName(key.second()));
+            paths.add(key.first());
+            paths.add(key.second());
         }
-        var names = new HashSet<String>();
-        var repeated = new HashSet<String>();
-        for (String name : labels.values()) {
-            if (!names.add(name)) repeated.add(name);
-        }
-        labels.replaceAll((path, name) -> repeated.contains(name) ? qualifiedName(path, name) : name);
+        labels = parameterLabels(paths);
         // A specialization can be fixed in this set but still vary in the project.
         var absentHere = new HashSet<Key>();
         if (all != whole) {
@@ -69,6 +65,18 @@ final class PairwiseView {
                 .filter(key -> !absentHere.contains(key))
                 .map(key -> new Exclusion(key, label(key.first()), label(key.second()),
                         settings.reasons().get(key), active.contains(key))).toList();
+    }
+
+    static Map<String, String> parameterLabels(Iterable<String> paths) {
+        var labels = new HashMap<String, String>();
+        for (String path : paths) labels.put(path, shortName(path));
+        var names = new HashSet<String>();
+        var repeated = new HashSet<String>();
+        for (String name : labels.values()) {
+            if (!names.add(name)) repeated.add(name);
+        }
+        labels.replaceAll((path, name) -> repeated.contains(name) ? qualifiedName(path, name) : name);
+        return labels;
     }
 
     private static String shortName(String path) {

@@ -48,6 +48,9 @@ public class MenuBar {
 				
 		addMenu("File", KeyEvent.VK_F, items_file, keyevents_file, keys_file, images_file);
 
+		addMenu("Operational Scenarios", 0, new String[]{"Operational Scenario Editor"},
+				new int[]{0}, new String[]{null}, new String[]{null});
+
 		// Domain Modelling Menu
 		final String[] items_domain_modelling =  {"New Project", "Open"       , "Import Template", "Save as Template", "Import From Cameo"};
 		final int[] keyevents_domain_modelling = {KeyEvent.VK_N, KeyEvent.VK_O, KeyEvent.VK_I    , KeyEvent.VK_E    , KeyEvent.VK_C     };
