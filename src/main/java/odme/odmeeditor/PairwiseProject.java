@@ -79,6 +79,17 @@ final class PairwiseProject {
         return project;
     }
 
+    /** Missing names are unreadable, as in the coverage report. */
+    Map<String, Boolean> startsInside() {
+        var result = new HashMap<String, Boolean>();
+        for (var variant : variants) {
+            if (variant.samples.isEmpty()) continue;
+            var inside = PairwiseCoverage.startsInside(variant.combination(null));
+            for (int i = 0; i < inside.size(); i++) result.put(variant.samples.get(i).name(), inside.get(i));
+        }
+        return result;
+    }
+
     Map<String, List<String>> options() { return options; }
     Map<String, String> choices(String name) { return selections.get(name); }
 
