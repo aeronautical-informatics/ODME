@@ -23,6 +23,7 @@ final class OperationalScenarioRows extends JPanel {
     private final Runnable changed;
     private ArrayNode rows;
     private final JTable table;
+    private final JScrollPane scroll;
     private final Rows model = new Rows();
     private final JButton remove = new JButton("Remove");
     private final JButton up = new JButton("Up");
@@ -41,7 +42,6 @@ final class OperationalScenarioRows extends JPanel {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setReorderingAllowed(false);
         table.setRowHeight(Math.max(24, table.getRowHeight()));
-        table.setPreferredScrollableViewportSize(new Dimension(560, table.getRowHeight() * 4));
         table.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
         var text = new JTextField();
         table.setDefaultEditor(String.class, new DefaultCellEditor(text));
@@ -58,7 +58,8 @@ final class OperationalScenarioRows extends JPanel {
             table.getColumnModel().getColumn(3).setCellEditor(new DefaultCellEditor(
                     new JComboBox<>(new String[]{"", "Given", "Agreed", "Provisional"})));
         }
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        scroll = new JScrollPane(table);
+        add(scroll, BorderLayout.CENTER);
         var controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
         var add = new JButton("Add");
         controls.add(add);
@@ -125,7 +126,16 @@ final class OperationalScenarioRows extends JPanel {
     void bind(ObjectNode scenario) {
         rows = scenario == null ? null : scenario.withArray(key);
         model.fireTableDataChanged();
+        resizeTable();
+        scroll.getViewport().setViewPosition(new java.awt.Point());
         updateButtons();
+    }
+
+    private void resizeTable() {
+        int visible = Math.max(1, Math.min(model.getRowCount(), 10));
+        table.setPreferredScrollableViewportSize(new Dimension(560, visible * table.getRowHeight()));
+        scroll.revalidate();
+        revalidate();
     }
 
     void commit() {
@@ -150,6 +160,7 @@ final class OperationalScenarioRows extends JPanel {
 
     private void refresh(int row) {
         model.fireTableDataChanged();
+        resizeTable();
         if (row >= 0) {
             table.setRowSelectionInterval(row, row);
             table.scrollRectToVisible(table.getCellRect(row, 0, true));

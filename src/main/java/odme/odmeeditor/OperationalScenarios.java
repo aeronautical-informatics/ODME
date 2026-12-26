@@ -14,15 +14,23 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** A private editing session over the original JSON tree, including fields owned by later versions. */
 public final class OperationalScenarios {
     static final String FILE = "operational_scenarios.json";
     private static final String SCENARIOS = "operationalScenarios";
     private static final String COUNTER = "lastScenarioNumber";
+    private static final String REQUIREMENTS = "requirements";
+    private static final String LAST_REQUIREMENT = "lastRequirementNumber";
+    private static final List<String> REVIEW = List.of("status", "reviewedBy", "reviewDate");
+    private static final List<String> REQUIREMENT_FIELDS = List.of("name", "type", "verification", "criterion",
+            "rationale", "status", "reviewedBy", "reviewDate");
+    private static final Pattern SHALL = Pattern.compile("\\bshall\\b", Pattern.CASE_INSENSITIVE);
     private static final List<String> FIELDS = List.of("category", "risk", "purpose", "status", "reviewedBy", "reviewDate");
     static final List<String> CONDITIONS = List.of("condition", "value", "parameter", "basis");
     static final List<String> EVENTS = List.of("trigger", "event", "expectedOutput");
@@ -32,7 +40,9 @@ public final class OperationalScenarios {
     private final Path file;
     private final ObjectNode root;
     private final ArrayNode scenarios;
+    private final ArrayNode requirements;
     private BigInteger last;
+    private BigInteger lastRequirement;
     private byte[] original;
 
     static OperationalScenarios load(Path project) throws IOException {
@@ -58,11 +68,22 @@ public final class OperationalScenarios {
         this.root = root;
         this.original = original;
         scenarios = (ArrayNode) root.get(SCENARIOS);
-        if (root.has(COUNTER) && !root.get(COUNTER).isIntegralNumber()) {
-            throw new IOException("Expected an integer for " + COUNTER + ".");
+        if (root.has(REQUIREMENTS) && !root.get(REQUIREMENTS).isArray()) {
+            throw new IOException("Expected a requirements array.");
         }
-        last = root.has(COUNTER) ? root.get(COUNTER).bigIntegerValue().max(BigInteger.ZERO) : BigInteger.ZERO;
-        var ids = new HashSet<String>();
+        requirements = root.withArray(REQUIREMENTS);
+        last = counter(COUNTER, scenarios, "OS-");
+        lastRequirement = counter(LAST_REQUIREMENT, requirements, "R");
+        for (var item : requirements) {
+            checkStrings(item, List.of("id", "text"));
+            checkStrings(item, REQUIREMENT_FIELDS);
+            if (item.has("scenarios") && !item.get("scenarios").isArray()) {
+                throw new IOException("Expected an array of linked scenarios.");
+            }
+            for (var link : item.path("scenarios")) {
+                if (!link.isTextual()) throw new IOException("Expected a scenario ID in requirement links.");
+            }
+        }
         for (var item : scenarios) {
             checkStrings(item, List.of("id", "name", "description"));
             checkStrings(item, FIELDS);
@@ -75,10 +96,21 @@ public final class OperationalScenarios {
                     throw new IOException("Expected true or false for startOutsideOdd.intended.");
                 }
             }
+        }
+    }
+
+    private BigInteger counter(String field, ArrayNode entries, String prefix) throws IOException {
+        if (root.has(field) && !root.get(field).isIntegralNumber()) {
+            throw new IOException("Expected an integer for " + field + ".");
+        }
+        var highest = root.has(field) ? root.get(field).bigIntegerValue().max(BigInteger.ZERO) : BigInteger.ZERO;
+        var ids = new HashSet<String>();
+        for (var item : entries) {
             String id = item.path("id").asText();
             if (!id.isBlank() && !ids.add(id)) throw new IOException("Duplicate ID " + id + ".");
-            if (id.matches("OS-[0-9]+")) last = last.max(new BigInteger(id.substring(3)));
+            if (id.matches(prefix + "[0-9]+")) highest = highest.max(new BigInteger(id.substring(prefix.length())));
         }
+        return highest;
     }
 
     private static void checkStrings(JsonNode item, List<String> fields) throws IOException {
@@ -96,12 +128,18 @@ public final class OperationalScenarios {
 
     int size() { return scenarios.size(); }
     ObjectNode get(int index) { return (ObjectNode) scenarios.get(index); }
-    void remove(int index) { scenarios.remove(index); }
+    void remove(int index) {
+        String id = scenarios.remove(index).path("id").asText();
+        for (int i = 0; i < requirementCount(); i++) setLinked(i, id, false);
+    }
 
     ObjectNode add() { return append(JSON.createObjectNode()); }
 
     private ObjectNode append(ObjectNode item) {
-        last = last.add(BigInteger.ONE);
+        // A missing reference must never silently become a link to a newly created scenario.
+        do {
+            last = last.add(BigInteger.ONE);
+        } while (!requirementIds("OS-" + last).isEmpty());
         item.put("id", "OS-" + last);
         scenarios.add(item);
         return item;
@@ -109,9 +147,81 @@ public final class OperationalScenarios {
 
     ObjectNode duplicate(int index) {
         var copy = get(index).deepCopy();
-        copy.remove(List.of("status", "reviewedBy", "reviewDate"));
+        copy.remove(REVIEW);
         copy.put("name", copy.path("name").asText() + " (copy)");
         return append(copy);
+    }
+
+    int requirementCount() { return requirements.size(); }
+    ObjectNode requirement(int index) { return (ObjectNode) requirements.get(index); }
+    void removeRequirement(int index) { requirements.remove(index); }
+
+    ObjectNode addRequirement() { return appendRequirement(JSON.createObjectNode()); }
+
+    private ObjectNode appendRequirement(ObjectNode item) {
+        lastRequirement = lastRequirement.add(BigInteger.ONE);
+        item.put("id", "R" + lastRequirement);
+        requirements.add(item);
+        return item;
+    }
+
+    ObjectNode duplicateRequirement(int index) {
+        var copy = requirement(index).deepCopy();
+        copy.remove(REVIEW);
+        copy.remove("scenarios");
+        if (!copy.path("name").asText().isBlank()) copy.put("name", copy.path("name").asText() + " (copy)");
+        return appendRequirement(copy);
+    }
+
+    static boolean hasShall(String text) { return SHALL.matcher(text).find(); }
+
+    List<String> scenarioIds(int requirement) {
+        var ids = new ArrayList<String>();
+        for (var link : requirement(requirement).path("scenarios")) ids.add(link.asText());
+        return ids;
+    }
+
+    List<String> requirementIds(String scenarioId) {
+        var ids = new ArrayList<String>();
+        for (int i = 0; i < requirementCount(); i++) {
+            if (scenarioIds(i).contains(scenarioId)) ids.add(requirement(i).path("id").asText());
+        }
+        return ids;
+    }
+
+    void setLinked(int index, String scenarioId, boolean linked) {
+        var item = requirement(index);
+        if (linked) {
+            if (!scenarioIds(index).contains(scenarioId)) item.withArray("scenarios").add(scenarioId);
+        } else if (item.get("scenarios") instanceof ArrayNode links) {
+            for (int i = links.size() - 1; i >= 0; i--) {
+                if (scenarioId.equals(links.get(i).asText())) links.remove(i);
+            }
+            if (links.isEmpty()) item.remove("scenarios");
+        }
+    }
+
+    boolean hasScenario(String id) {
+        for (var item : scenarios) if (item.path("id").asText().equals(id)) return true;
+        return false;
+    }
+
+    static String label(JsonNode item) {
+        String name = item.path("name").asText();
+        return item.path("id").asText() + (name.isBlank() ? "" : " — " + name);
+    }
+
+    String scenarioLabel(String id) {
+        for (var item : scenarios) if (item.path("id").asText().equals(id)) return label(item);
+        return id + " (not found)";
+    }
+
+    List<String> linkedRequirements(String scenarioId) {
+        var labels = new ArrayList<String>();
+        for (int i = 0; i < requirementCount(); i++) {
+            if (scenarioIds(i).contains(scenarioId)) labels.add(label(requirement(i)));
+        }
+        return labels;
     }
 
     static void move(ArrayNode rows, int from, int to) {
@@ -127,6 +237,15 @@ public final class OperationalScenarios {
         int index() { return index; }
     }
 
+    static final class InvalidRequirement extends IllegalArgumentException {
+        private final int index;
+        InvalidRequirement(int index, String id, String problem) {
+            super((id.isBlank() ? "Requirement " + (index + 1) : id) + " — " + problem);
+            this.index = index;
+        }
+        int index() { return index; }
+    }
+
     private void validate() {
         for (int i = 0; i < size(); i++) {
             var item = get(i);
@@ -137,6 +256,18 @@ public final class OperationalScenarios {
             String date = item.path("reviewDate").asText();
             if (!date.isBlank() && !validDate(date)) {
                 throw new InvalidScenario(i, id, "Enter a real review date in YYYY-MM-DD format.");
+            }
+        }
+        for (int i = 0; i < requirementCount(); i++) {
+            var item = requirement(i);
+            String id = item.path("id").asText();
+            if (id.isBlank()) throw new InvalidRequirement(i, id, "ID is required.");
+            if (item.path("text").asText().isBlank()) {
+                throw new InvalidRequirement(i, id, "Requirement text is required.");
+            }
+            String date = item.path("reviewDate").asText();
+            if (!date.isBlank() && !validDate(date)) {
+                throw new InvalidRequirement(i, id, "Enter a real review date in YYYY-MM-DD format.");
             }
         }
     }
@@ -167,6 +298,12 @@ public final class OperationalScenarios {
     private byte[] encoded() throws IOException {
         var output = root.deepCopy();
         output.put(COUNTER, last);
+        output.put(LAST_REQUIREMENT, lastRequirement);
+        for (var entry : output.get(REQUIREMENTS)) {
+            var item = (ObjectNode) entry;
+            omitBlank(item, REQUIREMENT_FIELDS);
+            if (item.path("scenarios").isEmpty()) item.remove("scenarios");
+        }
         for (var entry : output.get(SCENARIOS)) {
             var item = (ObjectNode) entry;
             omitBlank(item, FIELDS);
