@@ -25,7 +25,7 @@ final class DatasetReport {
     private static final String VALIDATION = "Validation";
     private static final String NOT_SEPARATED = "not separated";
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Comparator<String> DATASET_ORDER = Comparator
+    static final Comparator<String> DATASET_ORDER = Comparator
             .comparingInt((String name) -> name.equals(TRAINING) ? 0 : name.equals(VALIDATION) ? 1 : 2)
             .thenComparing(name -> name.isEmpty() ? "Unassigned" : name)
             .thenComparing(Comparator.naturalOrder());
@@ -88,7 +88,11 @@ final class DatasetReport {
                 check(3, "Content is unique across datasets", true, ScenarioContent.compare(project, scenarios)),
                 check(4, "No dynamic scenarios in Training or Validation", true,
                         failures(s -> s.development() && s.dynamic(), "Behavior tree in Training or Validation")));
-        var saved = settings().get("heldOut");
+        recompute(readHeldOut(project));
+    }
+
+    static List<String> readHeldOut(Path project) throws IOException {
+        var saved = settings(project).get("heldOut");
         Set<String> values = new LinkedHashSet<>();
         if (saved != null) {
             if (!saved.isArray()) {
@@ -101,10 +105,10 @@ final class DatasetReport {
                 values.add(value.textValue());
             }
         }
-        recompute(List.copyOf(values));
+        return List.copyOf(values);
     }
 
-    private static String datasetName(String name) {
+    static String datasetName(String name) {
         if (TRAINING.equalsIgnoreCase(name)) {
             return TRAINING;
         }
@@ -136,7 +140,7 @@ final class DatasetReport {
         return text;
     }
 
-    private ObjectNode settings() throws IOException {
+    private static ObjectNode settings(Path project) throws IOException {
         Path path = project.resolve("datasets.json");
         if (Files.notExists(path)) {
             return JSON.createObjectNode();
@@ -152,7 +156,7 @@ final class DatasetReport {
         if (next.equals(heldOut)) {
             return;
         }
-        ObjectNode settings = settings();
+        ObjectNode settings = settings(project);
         settings.set("heldOut", JSON.valueToTree(next));
         Path temp = Files.createTempFile(project, "datasets-", ".tmp");
         try {

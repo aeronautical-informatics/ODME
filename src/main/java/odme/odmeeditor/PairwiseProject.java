@@ -29,6 +29,8 @@ import java.util.stream.Collectors;
 /** Translate saved ODME trees and metadata into the independent pairwise calculation. */
 final class PairwiseProject {
     private final Map<String, List<String>> options = new LinkedHashMap<>();
+    private final List<Variant> variants;
+    private final Map<String, Map<String, String>> selections = new HashMap<>();
     private final Multimap<TreePath, String> variables;
     private final Multimap<TreePath, String> constraints;
     private final CurrentModelScenarioBuilder builder = new CurrentModelScenarioBuilder();
@@ -41,37 +43,57 @@ final class PairwiseProject {
             var resolver = builder.constraintReferenceResolver(variables);
             constraints.forEach((path, rule) -> resolver.validateKnownReferences(rule, path));
         }
+        variants = variants();
     }
 
     static PairwiseCoverage.Result calculate(StructuralCoverageSupport.CoverageContext context, int buckets)
             throws Exception {
+        var project = load(context, ScenarioCatalog.load(context.projectDirectory()).scenarios());
+        return project.whole(context, buckets);
+    }
+
+    static PairwiseProject load(StructuralCoverageSupport.CoverageContext context,
+                                List<ScenarioCatalog.Scenario> entries) throws Exception {
         Path directory = context.projectDirectory();
         var project = new PairwiseProject(directory.resolve(context.projectName()));
-        var variants = project.variants();
         var stored = new HashMap<String, String>();
-        for (var entry : ScenarioCatalog.load(directory).scenarios()) {
+        for (var entry : entries) {
             // Legacy remarks can be stale after a manual edit. Prefer the actual scenario tree
             // when no combination was stored.
             stored.put(entry.name(), java.util.Objects.toString(entry.data().get("combination"), ""));
         }
-        int unreadable = 0;
         for (var ref : context.scenarioReferences()) {
             String name = ref.scenarioName();
             try {
                 Path base = directory.resolve(name).resolve(context.projectName());
-                var selected = select(variants, stored.getOrDefault(name, ""), base);
-                if (selected == null) {
-                    unreadable++;
-                    continue;
-                }
-                selected.addSample(base);
+                var selected = select(project.variants, stored.getOrDefault(name, ""), base);
+                if (selected == null) continue;
+                selected.addSample(base, name);
+                project.selections.put(name, selected.choices);
             } catch (IOException | SAXException | ClassNotFoundException
                      | ClassCastException | InvalidPathException | SecurityException ex) {
                 // A missing folder, unreadable variables or broken scenario tree is not an ODD violation.
-                unreadable++;
             }
         }
-        return PairwiseCoverage.calculate(variants.stream().map(Variant::combination).toList(), buckets, unreadable);
+        return project;
+    }
+
+    Map<String, List<String>> options() { return options; }
+    Map<String, String> choices(String name) { return selections.get(name); }
+
+    int unreadable(StructuralCoverageSupport.CoverageContext context) {
+        return (int) context.scenarioReferences().stream()
+                .filter(ref -> !selections.containsKey(ref.scenarioName())).count();
+    }
+
+    PairwiseCoverage.Result whole(StructuralCoverageSupport.CoverageContext context, int buckets) {
+        return PairwiseCoverage.calculate(combinations(Set.of(), null), buckets, unreadable(context));
+    }
+
+    List<Combination> combinations(Set<String> omitted, Set<String> members) {
+        return variants.stream().filter(v -> v.choices.entrySet().stream()
+                        .noneMatch(e -> omitted.contains(e.getKey() + "/" + e.getValue())))
+                .map(v -> v.combination(members)).toList();
     }
 
     private static Set<String> readTree(Path file, Map<String, List<String>> specs) throws Exception {
@@ -190,7 +212,7 @@ final class PairwiseProject {
         }
         var scenario = model.scenario();
         var checks = scenario.getConstraint().stream().map(c -> new Rule(c, scenario.getConstraintSourceText(c))).toList();
-        return new Variant(selections, branches, keys, axes, checks, new ArrayList<>());
+        return new Variant(choices, selections, branches, keys, axes, checks, new ArrayList<>());
     }
 
     private static Variant select(List<Variant> variants, String combination, Path base) throws Exception {
@@ -218,13 +240,16 @@ final class PairwiseProject {
         return found;
     }
 
-    private record Variant(List<String> selections, List<String> branches, Map<String, String> keys,
-                           List<Variable> axes, List<Rule> rules, List<Map<String, Double>> samples) {
-        Combination combination() {
-            return new Combination(axes, rules, samples);
+    private record Sample(String name, Map<String, Double> values) {}
+
+    private record Variant(Map<String, String> choices, List<String> selections, List<String> branches,
+                           Map<String, String> keys, List<Variable> axes, List<Rule> rules, List<Sample> samples) {
+        Combination combination(Set<String> members) {
+            return new Combination(axes, rules, samples.stream()
+                    .filter(sample -> members == null || members.contains(sample.name)).map(Sample::values).toList());
         }
 
-        void addSample(Path base) throws IOException, ClassNotFoundException {
+        void addSample(Path base, String scenarioName) throws IOException, ClassNotFoundException {
             var metadata = DynamicTree.readSerializedMultimap(Path.of(base + ".ssdvar").toFile());
             if (metadata == null) throw new IOException("Missing scenario variables in " + base + ".ssdvar");
             var values = new HashMap<String, Double>();
@@ -234,7 +259,7 @@ final class PairwiseProject {
                 String name = keys.get(pruned(path(key)) + "/" + parts[0].trim());
                 if (name != null) values.put(name, startValue(parts[2].trim()));
             });
-            samples.add(values);
+            samples.add(new Sample(scenarioName, values));
         }
 
         private static double startValue(String value) {

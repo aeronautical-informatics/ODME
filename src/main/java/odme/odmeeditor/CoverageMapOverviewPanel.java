@@ -24,9 +24,18 @@ final class CoverageMapOverviewPanel extends JPanel {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
 
-    CoverageMapOverviewPanel(StructuralCoverageSupport.CoverageContext context,
+    private StructuralCoverageSupport.CoverageContext context;
+
+    void select(StructuralCoverageSupport.CoverageContext next) {
+        context = next;
+        model.setRowCount(0);
+        status.setText("Click Calculate all parameters to show the selected scenarios.");
+    }
+
+    CoverageMapOverviewPanel(StructuralCoverageSupport.CoverageContext initial,
                              Supplier<List<StructuralCoverageSupport.ParameterSelectionRow>> binSettings) {
         super(new BorderLayout(8, 8));
+        context = initial;
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton calculate = new JButton("Calculate all parameters");
         controls.add(calculate);

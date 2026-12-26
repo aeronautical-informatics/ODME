@@ -36,7 +36,7 @@ import java.util.Locale;
 /** Swing presentation for the marginal (one-parameter-at-a-time) coverage map. */
 final class ParameterCoverageMapPanel extends JPanel {
 
-    private final StructuralCoverageSupport.CoverageContext context;
+    private StructuralCoverageSupport.CoverageContext context;
     private final JComboBox<StructuralCoverageSupport.ParameterDefinition> parameterChooser;
     private final JTextField edgesField = new JTextField(26);
     private final JTextField bandwidthField = new JTextField(7);
@@ -196,6 +196,21 @@ final class ParameterCoverageMapPanel extends JPanel {
         swatch.setBackground(color);
         swatch.setBorder(BorderFactory.createLineBorder(Color.DARK_GRAY));
         return swatch;
+    }
+
+    void select(StructuralCoverageSupport.CoverageContext next) {
+        context = next;
+        var previous = selectedDefinition();
+        var model = new javax.swing.DefaultComboBoxModel<>(
+                next.parameterDefinitions().toArray(StructuralCoverageSupport.ParameterDefinition[]::new));
+        boolean keep = previous != null && next.parameterDefinitions().contains(previous);
+        if (keep) model.setSelectedItem(previous);
+        parameterChooser.setModel(model);
+        result = null;
+        regionModel.setRowCount(0);
+        details.setText("Calculate coverage, then select a region for its traceability details.");
+        strip.repaint();
+        if (!keep) resetDefaults();
     }
 
     private void resetDefaults() {

@@ -15,8 +15,17 @@ final class KernelCoverageMapOverviewPanel extends JPanel {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
 
-    KernelCoverageMapOverviewPanel(StructuralCoverageSupport.CoverageContext context) {
+    private StructuralCoverageSupport.CoverageContext context;
+
+    void select(StructuralCoverageSupport.CoverageContext next) {
+        context = next;
+        model.setRowCount(0);
+        status.setText("Click Calculate all parameters to show the selected scenarios.");
+    }
+
+    KernelCoverageMapOverviewPanel(StructuralCoverageSupport.CoverageContext initial) {
         super(new BorderLayout(8, 8));
+        context = initial;
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
         controls.add(new JLabel("Bandwidth (% of each parameter range):"));
         controls.add(bandwidth);

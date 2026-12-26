@@ -35,7 +35,8 @@ import java.util.Locale;
 import java.util.Map;
 
 final class PairwiseCoveragePanel extends JPanel {
-    private final StructuralCoverageSupport.CoverageContext context;
+    private final DatasetCoverage coverage;
+    private DatasetCoverage.Selection selection;
     private final JSpinner buckets = new JSpinner(new SpinnerNumberModel(10, 2, 20, 1));
     private final JLabel summary = new JLabel();
     private final PairTable pairs = new PairTable();
@@ -178,9 +179,10 @@ final class PairwiseCoveragePanel extends JPanel {
         return Double.isNaN(value) ? "-" : String.format(Locale.US, "%.1f%%", value);
     }
 
-    PairwiseCoveragePanel(StructuralCoverageSupport.CoverageContext context) {
+    PairwiseCoveragePanel(DatasetCoverage coverage) {
         super(new BorderLayout(6, 6));
-        this.context = context;
+        this.coverage = coverage;
+        selection = coverage.selections().get(0);
         setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
         controls.add(new JLabel("Buckets per parameter"));
@@ -236,11 +238,14 @@ final class PairwiseCoveragePanel extends JPanel {
         }
     }
 
-    PairwiseView calculate(int n) throws Exception {
-        PairwiseView view = cached;
-        if (view != null) return view;
-        var settings = PairExclusions.load(context.projectDirectory());
-        return new PairwiseView(PairwiseProject.calculate(context, n), settings);
+    void select(DatasetCoverage.Selection next) {
+        selection = next;
+        clear();
+    }
+
+    private PairwiseView calculate(int n) throws IOException {
+        var settings = PairExclusions.load(selection.context().projectDirectory());
+        return coverage.pairwise(selection, n, settings);
     }
 
     private void clear() {
@@ -262,7 +267,7 @@ final class PairwiseCoveragePanel extends JPanel {
 
     private void change(PairExclusions.Key key, String previous, boolean remove) {
         try {
-            var project = context.projectDirectory();
+            var project = selection.context().projectDirectory();
             PairExclusions settings;
             if (remove) {
                 settings = PairExclusions.remove(project, key);
@@ -272,7 +277,7 @@ final class PairwiseCoveragePanel extends JPanel {
                 settings = previous == null ? PairExclusions.exclude(project, key, reason)
                         : PairExclusions.edit(project, key, reason);
             }
-            display(new PairwiseView(cached.all(), settings));
+            display(coverage.pairwise(selection, (Integer) buckets.getValue(), settings));
         } catch (IOException | IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Pair exclusions", JOptionPane.ERROR_MESSAGE);
         }
