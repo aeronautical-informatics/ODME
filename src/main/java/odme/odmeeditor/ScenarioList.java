@@ -143,6 +143,14 @@ public class ScenarioList extends JPanel {
         report.addActionListener(event -> DatasetReportDialog.open(frame,
                 Path.of(EditorContext.getInstance().getProjectDir())));
         toolBar.add(report);
+        toolBar.addSeparator();
+        JButton validate = new JButton("Validate Scenarios");
+        validate.addActionListener(event -> {
+            Path project = Path.of(EditorContext.getInstance().getProjectDir());
+            BackgroundTaskRunner.run(frame, "Validate Scenarios", "Checking scenario XML files…",
+                    () -> ScenarioValidation.check(project), this::showValidation);
+        });
+        toolBar.add(validate);
 
         createTable();
         reloadTableData(false);
@@ -210,6 +218,41 @@ public class ScenarioList extends JPanel {
         frame.setResizable(true);
         frame.setVisible(true);
         focusScenarioListWindow();
+    }
+
+    private void showValidation(ScenarioValidation result) {
+        String title = "Validate Scenarios";
+        if (result.problems().isEmpty()) {
+            JOptionPane.showMessageDialog(frame, result.summary(), title, JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        var rows = new DefaultTableModel(new String[]{"Scenario", "File", "Line", "Message"}, 0) {
+            @Override public boolean isCellEditable(int row, int column) { return false; }
+        };
+        for (var finding : result.problems()) {
+            var problem = finding.problem();
+            rows.addRow(new Object[]{finding.scenario(), finding.file(),
+                    problem.line() > 0 ? Integer.toString(problem.line()) : "—", problem.message()});
+        }
+        var findings = new JTable(rows) {
+            @Override public String getToolTipText(MouseEvent e) {
+                int row = rowAtPoint(e.getPoint());
+                return row < 0 ? null : rows.getValueAt(convertRowIndexToModel(row), 3).toString();
+            }
+        };
+        findings.setAutoCreateRowSorter(true);
+        findings.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        findings.getColumn("Scenario").setPreferredWidth(170);
+        findings.getColumn("File").setPreferredWidth(190);
+        findings.getColumn("Line").setPreferredWidth(60);
+        int width = 500;
+        var font = findings.getFontMetrics(findings.getFont());
+        for (var finding : result.problems()) width = Math.max(width, font.stringWidth(finding.problem().message()) + 20);
+        findings.getColumn("Message").setPreferredWidth(width);
+        findings.setPreferredScrollableViewportSize(new Dimension(Math.min(970, frame.getWidth() - 100),
+                Math.min(350, findings.getRowHeight() * rows.getRowCount())));
+        JOptionPane.showMessageDialog(frame, new Object[]{result.summary(), new JScrollPane(findings)},
+                title, JOptionPane.WARNING_MESSAGE);
     }
 
     JTable createTable() {

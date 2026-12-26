@@ -9,7 +9,10 @@ import odme.jtreetograph.JtreeToGraphGeneral;
 import odme.odmeeditor.Console;
 import odme.odmeeditor.ODMEEditor;
 import odme.odmeeditor.XmlUtils;
-import xml.schema.TypeInfoWriter;
+import xml.schema.SesSchema;
+import xml.schema.SesValidator;
+
+import java.nio.file.Path;
 
 public class ToolbarController {
 
@@ -119,8 +122,12 @@ public class ToolbarController {
     public static void validation(){
         Console.consoleText.setText(">>");
         if (!ODMEEditor.prepareXmlForDisplayOrValidation()) return;
-        TypeInfoWriter.validateXML();
-
-        XmlUtils.showViewer(EditorContext.getInstance().getFileLocation(), EditorContext.getInstance().getProjName(), "xmlforxsd.xml", XmlUtils.sesview);
+        var context = EditorContext.getInstance();
+        var mode = "pes".equals(context.getToolMode()) ? SesSchema.SCENARIO : SesSchema.MODEL;
+        var file = Path.of(context.getWorkingDir(), "xmlforxsd.xml");
+        var problems = SesValidator.validate(file, mode);
+        Console.consoleText.setText(SesValidator.message(mode, problems) + "\n>>");
+        Console.consoleText.setCaretPosition(0);
+        XmlUtils.showViewer(context.getFileLocation(), context.getProjName(), "xmlforxsd.xml", XmlUtils.sesview);
     }
 }

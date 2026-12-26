@@ -38,7 +38,6 @@ class ProjectSaveTest {
     private final EditorContext context = EditorContext.getInstance();
     private final String location = context.getFileLocation(), name = context.getProjName(),
             mode = context.getToolMode(), scenario = context.getCurrentScenario(), filename = context.getNewFileName();
-    private final int oldValidationControl = ODMEEditor.sesValidationControl;
     private final mxGraph oldGraph = JtreeToGraphVariables.graph;
     private final UndoableTreeModel oldTreeModel = DynamicTree.treeModel;
     private final String oldProjectName = ProjectTree.projectName;
@@ -84,7 +83,6 @@ class ProjectSaveTest {
         ProjectTree.projectName = oldProjectName;
         ODMEEditor.treePanel = oldTree;
         ODMEEditor.projectPanel = oldProject;
-        ODMEEditor.sesValidationControl = oldValidationControl;
         JtreeToGraphVariables.graph = oldGraph;
         DynamicTree.varMap = variables;
         DynamicTree.constraintsList = constraints;
