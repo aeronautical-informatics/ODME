@@ -36,18 +36,34 @@ class AutomaticScenarioGenerationSeedTest {
     @ParameterizedTest
     @EnumSource(Fallback.class)
     void sameSeedProducesIdenticalScenarioFilesAcrossProjects(Fallback fallback) throws Exception {
-        compareSeededProjects(fallback, false);
+        compareSeededProjects(fallback, false, false);
     }
 
     @Test
     void pairExclusionsDoNotChangeAnyGeneratedBytes() throws Exception {
-        compareSeededProjects(Fallback.RESAMPLE, true);
+        compareSeededProjects(Fallback.RESAMPLE, true, false);
     }
 
-    private void compareSeededProjects(Fallback fallback, boolean exclude) throws Exception {
+    @Test
+    void saveAsCopiesOperationalScenariosWithoutChangingGeneratedBytes() throws Exception {
+        compareSeededProjects(Fallback.RESAMPLE, false, true);
+    }
+
+    private void compareSeededProjects(Fallback fallback, boolean exclude, boolean operational) throws Exception {
         SamplingOptions options = new SamplingOptions(fallback, 200);
         Path first = createProject("first");
         Path replay = createProject("replay");
+        if (operational) {
+            var source = Files.createDirectory(directory.resolve("source"));
+            OperationalScenarios.copyForSaveAs(source, replay);
+            Path copy = replay.resolve("operational_scenarios.json");
+            assertTrue(Files.notExists(copy));
+            var descriptions = OperationalScenarios.load(source);
+            descriptions.add().put("name", "Cloud break-out").put("description", "Runway appears.");
+            descriptions.save(false);
+            OperationalScenarios.copyForSaveAs(source, replay);
+            assertArrayEquals(Files.readAllBytes(source.resolve("operational_scenarios.json")), Files.readAllBytes(copy));
+        }
         if (exclude) {
             PairExclusions.exclude(replay, new PairExclusions.Key("Scenario/ModeSpec", "Scenario/Speed"), "Not relevant");
         }
