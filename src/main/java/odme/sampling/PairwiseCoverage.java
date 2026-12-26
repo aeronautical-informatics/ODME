@@ -102,6 +102,12 @@ public final class PairwiseCoverage {
         public double percent() { return reachable() == 0 ? Double.NaN : 100.0 * covered() / reachable(); }
     }
 
+    /** Classify only the saved starts, without building grids or searching for witnesses. */
+    public static List<Boolean> startsInside(Combination combination) {
+        var domain = new Domain(combination, List.of(), new HashMap<>());
+        return combination.samples().stream().map(domain::accepts).toList();
+    }
+
     public static Result calculate(List<Combination> combinations, int buckets, int unreadable) {
         if (buckets < 2 || buckets > 20) throw new IllegalArgumentException("Use 2 to 20 buckets.");
         var groups = new LinkedHashMap<String, List<Variable>>();

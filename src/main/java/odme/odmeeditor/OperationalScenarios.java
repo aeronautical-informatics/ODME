@@ -187,21 +187,29 @@ public final class OperationalScenarios {
 
         long others = DynamicScenarios.scan(file.getParent()).otherUsers(oldTree, folder);
         String action = owner < 0 ? "Replace it with " + tree + "?" : move + " and replace " + oldTree + "?";
+        String question = label(target) + " is linked to " + oldTree + ". " + action;
+        if (others == 0) return Optional.of(question);
         String loss = others == 1 ? " will lose its link." : " will lose their link.";
-        return Optional.of(label(target) + " is linked to " + oldTree + ". " + action + "\n"
+        return Optional.of(question + "\n"
                 + others + " other dynamic scenario" + (others == 1 ? "" : "s") + " with " + oldTree + loss);
     }
 
     /** Stage a confirmed transfer without changing the open session if the merge fails. */
     public OperationalScenarios withTree(String tree, int selected) throws IOException {
         if (selected < -1 || selected >= size() || tree.isBlank()) throw new IllegalArgumentException("Invalid tree link.");
-        var copy = new OperationalScenarios(file, root.deepCopy(), original);
-        copy.last = last;
-        copy.lastRequirement = lastRequirement;
+        var copy = snapshot();
         int owner = treeOwner(tree);
         if (owner >= 0) copy.get(owner).remove("behaviorTree");
         if (selected >= 0) copy.get(selected).put("behaviorTree", tree);
         copy.validate();
+        return copy;
+    }
+
+    /** Capture unsaved edits on the event thread before reading scenarios in a worker. */
+    OperationalScenarios snapshot() throws IOException {
+        var copy = new OperationalScenarios(file, root.deepCopy(), original);
+        copy.last = last;
+        copy.lastRequirement = lastRequirement;
         return copy;
     }
 

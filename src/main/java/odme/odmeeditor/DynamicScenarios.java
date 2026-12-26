@@ -20,7 +20,10 @@ import java.util.stream.Collectors;
 final class DynamicScenarios {
     private static final String TREE = "OutputBehaviourxml.xml";
     private static final String MERGED = "MergedXMLforxsd.xml";
-    private record Entry(Path folder, String tree) {}
+    record Entry(Path folder, String tree, String dataset) {
+        String name() { return folder.getFileName().toString(); }
+    }
+    private final List<Entry> brokenTrees = new ArrayList<>();
     private final List<Entry> entries = new ArrayList<>();
     private final Map<String, Map<String, Integer>> counts = new TreeMap<>();
     private final List<String> unreadable = new ArrayList<>();
@@ -33,24 +36,40 @@ final class DynamicScenarios {
         } catch (IOException ex) {
             result.unreadable.add("scenarios.json — " + ex.getMessage());
         }
+        return result.scanFolders(project, datasets);
+    }
+
+    static DynamicScenarios scan(Path project, ScenarioCatalog catalog) throws IOException {
+        var datasets = new HashMap<String, String>();
+        for (var item : catalog.scenarios()) datasets.put(item.name(), item.dataset());
+        return new DynamicScenarios().scanFolders(project, datasets);
+    }
+
+    private DynamicScenarios scanFolders(Path project, Map<String, String> datasets) throws IOException {
         // Only inspect physical project children, never resolve a folder path supplied by the catalog.
         try (var folders = Files.list(project)) {
             for (var folder : folders.sorted().toList()) {
+                String dataset = datasets.getOrDefault(folder.getFileName().toString(), "");
                 try {
                     if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;
                     var file = folder.resolve(TREE);
                     if (Files.notExists(file) || Files.isSymbolicLink(file)) continue;
                     String tree = BehaviourXmlWorkflow.readTreeName(file);
-                    result.entries.add(new Entry(folder, tree));
-                    String dataset = datasets.getOrDefault(folder.getFileName().toString(), "");
-                    result.counts.computeIfAbsent(tree, key -> new TreeMap<>())
+                    entries.add(new Entry(folder, tree, dataset));
+                    counts.computeIfAbsent(tree, key -> new TreeMap<>())
                             .merge(dataset.isBlank() ? "Unassigned" : dataset, 1, Integer::sum);
                 } catch (Exception ex) {
-                    result.unreadable.add(folder.getFileName() + "/" + TREE + " — " + ex.getMessage());
+                    brokenTrees.add(new Entry(folder, "", dataset));
+                    unreadable.add(folder.getFileName() + "/" + TREE + " — " + ex.getMessage());
                 }
             }
         }
-        return result;
+        return this;
+    }
+
+    List<Entry> traceEntries() {
+        return java.util.stream.Stream.concat(entries.stream(), brokenTrees.stream())
+                .filter(entry -> !"InitScenario".equals(entry.name())).toList();
     }
 
     Set<String> names() { return counts.keySet(); }

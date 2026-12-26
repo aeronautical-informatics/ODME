@@ -35,6 +35,7 @@ public final class OperationalScenarioDialog extends JDialog {
     private final BehaviorTreeSelector treeSelector;
     private final JTabbedPane tabs = new JTabbedPane();
     private final OperationalRequirementsPanel requirements;
+    private final TracePanels traces;
     private final OperationalLinks links;
     private final ScenarioListModel listModel = new ScenarioListModel();
     private final JTable list;
@@ -88,10 +89,15 @@ public final class OperationalScenarioDialog extends JDialog {
         split.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
         tabs.addTab("Scenarios", split);
         tabs.addTab("Requirements", requirements);
+        traces = new TracePanels(folder, project, data);
+        tabs.addTab("Traceability matrix", traces.matrix);
+        tabs.addTab("Trace checks", traces.checks);
         tabs.addChangeListener(e -> {
             commit();
-            if (tabs.getSelectedComponent() == requirements) requirements.refreshLinks();
-            else if (current >= 0) links.showRequirements(id.getText());
+            var tab = tabs.getSelectedComponent();
+            traces.select(tab);
+            if (tab == requirements) requirements.refreshLinks();
+            else if (tab == split && current >= 0) links.showRequirements(id.getText());
         });
         add(tabs, BorderLayout.CENTER);
         var actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
@@ -436,6 +442,7 @@ public final class OperationalScenarioDialog extends JDialog {
                     JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
             if (choice != 1 && (choice != 0 || !save())) return;
         }
+        traces.select(null);
         dispose();
     }
 
