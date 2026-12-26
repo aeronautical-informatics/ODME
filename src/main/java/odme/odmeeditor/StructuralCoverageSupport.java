@@ -45,18 +45,18 @@ final class StructuralCoverageSupport {
     static CoverageContext loadCoverageContext(List<String[]> scenarioRows) throws Exception {
         String projectName = EditorContext.getInstance().getProjName();
         Path projectDirectory = Path.of(EditorContext.getInstance().getFileLocation(), projectName);
+        return loadCoverageContext(projectName, projectDirectory, scenarioRows);
+    }
+
+    static CoverageContext loadCoverageContext(String projectName, Path projectDirectory, List<String[]> scenarioRows)
+            throws Exception {
         Path projectTreePath = projectDirectory.resolve(projectName + ".xml");
 
         if (!Files.exists(projectTreePath)) {
             throw new IOException("Domain model not found: " + projectTreePath);
         }
 
-        XmlJTree domainTree = new XmlJTree(projectTreePath.toString());
-        if (domainTree.dtModel == null) {
-            throw new IOException("Unable to read domain model tree: " + projectTreePath);
-        }
-
-        DefaultMutableTreeNode root = (DefaultMutableTreeNode) domainTree.dtModel.getRoot();
+        var root = (DefaultMutableTreeNode) XmlJTree.readModel(projectTreePath.toString()).getRoot();
         Multimap<TreePath, String> domainVariables = readSerializedMultimap(projectDirectory.resolve(projectName + ".ssdvar").toFile());
 
         CurrentModelScenarioBuilder builder = new CurrentModelScenarioBuilder();
@@ -89,11 +89,15 @@ final class StructuralCoverageSupport {
     }
 
     static CoverageReport analyze(CoverageContext context, List<ParameterSelectionRow> selectionRows) {
-        List<ScenarioSnapshot> scenarios = loadScenarioSnapshots(
-                context.projectDirectory(),
-                context.projectName(),
-                context.scenarioReferences()
-        );
+        return analyze(context, selectionRows, snapshots(context));
+    }
+
+    static List<ScenarioSnapshot> snapshots(CoverageContext context) {
+        return loadScenarioSnapshots(context.projectDirectory(), context.projectName(), context.scenarioReferences());
+    }
+
+    static CoverageReport analyze(CoverageContext context, List<ParameterSelectionRow> selectionRows,
+                                  List<ScenarioSnapshot> scenarios) {
         Map<String, ParameterSelectionRow> selectionsById = new LinkedHashMap<>();
         for (ParameterSelectionRow row : selectionRows) {
             selectionsById.put(row.parameterId(), row);
@@ -420,11 +424,8 @@ final class StructuralCoverageSupport {
                 Path scenarioTreePath = scenarioDirectory.resolve(projectName + ".xml");
                 if (Files.exists(scenarioTreePath)) {
                     try {
-                        XmlJTree scenarioTree = new XmlJTree(scenarioTreePath.toString());
-                        if (scenarioTree.dtModel != null) {
-                            DefaultMutableTreeNode root = (DefaultMutableTreeNode) scenarioTree.dtModel.getRoot();
-                            collectScenarioPathVariants(root, new ArrayList<>(), pathVariants);
-                        }
+                        var root = (DefaultMutableTreeNode) XmlJTree.readModel(scenarioTreePath.toString()).getRoot();
+                        collectScenarioPathVariants(root, new ArrayList<>(), pathVariants);
                     } catch (Exception ignored) {
                         // Keep coverage estimation resilient for partially generated/manual scenarios.
                     }

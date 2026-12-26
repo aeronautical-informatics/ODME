@@ -5,9 +5,11 @@ import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SplittableRandom;
 
 /** Pairwise coverage of pruned ODD domains. Sample values use the builder's canonical names. */
@@ -110,9 +112,48 @@ public final class PairwiseCoverage {
                 .map(group -> parameter(group, buckets))
                 .sorted(Comparator.comparing((Parameter p) -> !p.type.equals("option"))
                         .thenComparing(Parameter::path).thenComparing(Parameter::type)).toList();
+        return evaluate(combinations, parameters, unreadable, null);
+    }
+
+    /** Retain the original numeric edges and option indices, even when intermediate choices disappear. */
+    public static Result calculatePart(List<Combination> part, Result whole) {
+        var present = new HashMap<String, Set<Double>>();
+        for (var combination : part) {
+            for (var v : combination.variables) {
+                var indices = present.computeIfAbsent(v.id(), key -> new HashSet<>());
+                if (v.type.equals("option")) indices.add(v.low);
+            }
+        }
+        var parameters = new ArrayList<Parameter>();
+        for (var p : whole.parameters) {
+            var indices = present.get(p.path + ":" + p.type);
+            if (indices == null) continue;
+            if (!p.type.equals("option")) {
+                parameters.add(p);
+            } else if (indices.size() > 1) {
+                var choices = p.buckets.stream().filter(b -> indices.contains(b.low)).toList();
+                parameters.add(new Parameter(p.path, p.type, choices));
+            }
+        }
+        return evaluate(part, List.copyOf(parameters), 0, null);
+    }
+
+    /** The shared result includes witnesses from every data set in this part of the ODD. */
+    public static Result recount(List<Combination> samples, Result shared, int unreadable) {
+        return evaluate(samples, shared.parameters, unreadable, shared);
+    }
+
+    private static Result evaluate(List<Combination> combinations, List<Parameter> parameters,
+                                   int unreadable, Result shared) {
         var grids = new ArrayList<Grid>();
-        for (int i = 0; i < parameters.size(); i++) {
-            for (int j = i + 1; j < parameters.size(); j++) grids.add(new Grid(i, j, parameters));
+        if (shared == null) {
+            for (int i = 0; i < parameters.size(); i++) {
+                for (int j = i + 1; j < parameters.size(); j++) grids.add(new Grid(i, j, parameters));
+            }
+        } else {
+            for (var pair : shared.pairs) {
+                grids.add(new Grid(parameters.indexOf(pair.first), parameters.indexOf(pair.second), parameters));
+            }
         }
 
         var random = new SplittableRandom(0x0DDE);
@@ -120,6 +161,7 @@ public final class PairwiseCoverage {
         var domains = new ArrayList<Domain>();
         int outside = 0;
         for (var combination : combinations) {
+            if (shared != null && combination.samples.isEmpty()) continue;
             var domain = new Domain(combination, parameters, compiled);
             domains.add(domain);
             for (var sample : combination.samples) {
@@ -127,15 +169,18 @@ public final class PairwiseCoverage {
                 else outside++;
             }
             // Unconstrained combinations need no random search: interval intersection is exact.
-            if (!domain.rules.isEmpty()) {
+            if (shared == null && !domain.rules.isEmpty()) {
                 for (int t = 0; t < GENERAL_TRIALS; t++) {
                     domain.draw(random);
                     if (domain.valid()) domain.mark(grids, domain.point, false);
                 }
             }
         }
-        var pairs = grids.stream().map(grid -> grid.finish(domains, random))
-                .sorted(Comparator.comparingDouble(Pair::percent)).toList(); // NaN sorts last
+        var pairs = new ArrayList<Pair>();
+        for (int i = 0; i < grids.size(); i++) {
+            pairs.add(grids.get(i).finish(domains, random, shared == null ? null : shared.pairs.get(i)));
+        }
+        pairs.sort(Comparator.comparingDouble(Pair::percent)); // NaN sorts last
         return new Result(parameters, pairs, outside, unreadable);
     }
 
@@ -292,7 +337,7 @@ public final class PairwiseCoverage {
             reachable = new boolean[counts.length];
         }
 
-        Pair finish(List<Domain> domains, SplittableRandom random) {
+        Pair finish(List<Domain> domains, SplittableRandom random, Pair shared) {
             var cells = new ArrayList<Cell>();
             int covered = 0, unreachable = 0;
             for (int k = 0; k < counts.length; k++) {
@@ -300,7 +345,8 @@ public final class PairwiseCoverage {
                     cells.add(new Cell(State.COVERED, counts[k], ""));
                     covered++;
                 } else {
-                    String reason = reachable[k] ? "" : search(domains, random, k);
+                    String reason = shared != null ? shared.cells.get(k).reason()
+                            : reachable[k] ? "" : search(domains, random, k);
                     if (!reason.isEmpty()) unreachable++;
                     cells.add(new Cell(reason.isEmpty() ? State.GAP : State.UNREACHABLE, 0, reason));
                 }

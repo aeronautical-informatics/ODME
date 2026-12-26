@@ -6,6 +6,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -17,9 +18,11 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
+import javax.swing.RowFilter;
 import javax.swing.SwingConstants;
 import javax.swing.border.Border;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -34,13 +37,16 @@ import java.util.Locale;
 final class StructuralCoverageDialog extends JDialog {
 
     private final StructuralCoverageSupport.CoverageContext context;
+    private final DatasetCoverage coverage;
+    private final JComboBox<DatasetCoverage.Selection> selector;
     private final PairwiseCoveragePanel pairwise;
     private final JTable parameterTable;
     private final DefaultTableModel parameterModel;
 
-    private StructuralCoverageDialog(JFrame parent, StructuralCoverageSupport.CoverageContext context) {
+    private StructuralCoverageDialog(JFrame parent, DatasetCoverage coverage) {
         super(parent, "Estimate Coverage Configuration", true);
-        this.context = context;
+        this.coverage = coverage;
+        context = coverage.selections().get(0).context();
 
         setLayout(new BorderLayout(10, 10));
 
@@ -55,16 +61,25 @@ final class StructuralCoverageDialog extends JDialog {
         instructions.setWrapStyleWord(true);
         instructions.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
 
-        JLabel infoLabel = new JLabel(
-                "Project: " + context.projectName() + "    Generated scenarios: " + context.scenarioReferences().size(),
-                SwingConstants.LEFT
-        );
-        infoLabel.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+        selector = new JComboBox<>(coverage.selections().toArray(DatasetCoverage.Selection[]::new));
+        var label = new JLabel("Data set");
+        label.setLabelFor(selector);
+        var controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+        controls.add(label);
+        controls.add(selector);
+        var infoLabel = new JLabel();
+        showSelection(infoLabel);
+        var selectionBar = new JPanel(new BorderLayout());
+        selectionBar.add(controls, BorderLayout.WEST);
+        selectionBar.add(infoLabel, BorderLayout.CENTER);
+        selectionBar.add(new JLabel("Project: " + context.projectName() + "  "), BorderLayout.EAST);
 
         JPanel topPanel = new JPanel();
         topPanel.setLayout(new BoxLayout(topPanel, BoxLayout.Y_AXIS));
+        selectionBar.setAlignmentX(Component.LEFT_ALIGNMENT);
+        instructions.setAlignmentX(Component.LEFT_ALIGNMENT);
+        topPanel.add(selectionBar);
         topPanel.add(instructions);
-        topPanel.add(infoLabel);
         add(topPanel, BorderLayout.NORTH);
 
         String[] columns = {"ODD Path", "Variable", "Type", "Lower", "Upper", "Bin Size", "Custom Bins"};
@@ -89,18 +104,38 @@ final class StructuralCoverageDialog extends JDialog {
 
         parameterTable = new JTable(parameterModel);
         parameterTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        parameterTable.setAutoCreateRowSorter(true);
+        var sorter = new TableRowSorter<>(parameterModel);
+        parameterTable.setRowSorter(sorter);
+        parameterTable.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
 
         JScrollPane tableScroll = new JScrollPane(parameterTable);
         tableScroll.setPreferredSize(new Dimension(980, 420));
         JTabbedPane coverageTabs = new JTabbedPane();
         coverageTabs.addTab("Coverage Estimate", tableScroll);
         JTabbedPane mapTabs = new JTabbedPane();
-        mapTabs.addTab("All parameters", new CoverageMapOverviewPanel(context, this::selectionRows));
-        mapTabs.addTab("Advanced: all parameters", new KernelCoverageMapOverviewPanel(context));
-        mapTabs.addTab("Advanced: single parameter", new ParameterCoverageMapPanel(context));
+        var overview = new CoverageMapOverviewPanel(context, this::selectionRows);
+        var kernel = new KernelCoverageMapOverviewPanel(context);
+        var single = new ParameterCoverageMapPanel(context);
+        mapTabs.addTab("All parameters", overview);
+        mapTabs.addTab("Advanced: all parameters", kernel);
+        mapTabs.addTab("Advanced: single parameter", single);
         coverageTabs.addTab("Parameter Coverage Map", mapTabs);
-        pairwise = new PairwiseCoveragePanel(context);
+        pairwise = new PairwiseCoveragePanel(coverage);
+        selector.addActionListener(event -> {
+            if (parameterTable.isEditing()) parameterTable.getCellEditor().stopCellEditing();
+            var selection = showSelection(infoLabel);
+            var next = selection.context();
+            // Hide omitted branches without discarding edited rows or their custom bins.
+            sorter.setRowFilter(new RowFilter<DefaultTableModel, Integer>() {
+                @Override public boolean include(Entry<? extends DefaultTableModel, ? extends Integer> entry) {
+                    return next.parameterDefinitions().contains(context.parameterDefinitions().get(entry.getIdentifier()));
+                }
+            });
+            overview.select(next);
+            kernel.select(next);
+            single.select(next);
+            pairwise.select(selection);
+        });
         coverageTabs.addTab("Pairwise Coverage", pairwise);
         coverageTabs.addChangeListener(e -> instructions.setVisible(coverageTabs.getSelectedComponent() != pairwise));
         add(coverageTabs, BorderLayout.CENTER);
@@ -130,14 +165,23 @@ final class StructuralCoverageDialog extends JDialog {
         setLocationRelativeTo(parent);
     }
 
+    private DatasetCoverage.Selection showSelection(JLabel label) {
+        var selection = coverage.selections().get(selector.getSelectedIndex());
+        String description = selection.scenarios() + (selection.scenarios() == 1 ? " scenario" : " scenarios")
+                + " · " + selection.countedAgainst();
+        label.setText(description);
+        label.setToolTipText(description);
+        return selection;
+    }
+
     static void open(JFrame parent, List<String[]> scenarioRows) {
         BackgroundTaskRunner.run(
                 parent,
                 "Estimate Coverage",
                 "Loading ODD parameters and generated scenarios...",
-                () -> StructuralCoverageSupport.loadCoverageContext(scenarioRows),
-                context -> {
-                    if (context.scenarioReferences().isEmpty()) {
+                () -> DatasetCoverage.load(StructuralCoverageSupport.loadCoverageContext(scenarioRows)),
+                coverage -> {
+                    if (coverage.selections().get(0).scenarios() == 0) {
                         JOptionPane.showMessageDialog(
                                 parent,
                                 "No generated scenarios were found. Generate or save scenarios first.",
@@ -146,7 +190,10 @@ final class StructuralCoverageDialog extends JDialog {
                         );
                         return;
                     }
-                    new StructuralCoverageDialog(parent, context).setVisible(true);
+                    if (coverage.error() != null) {
+                        JOptionPane.showMessageDialog(parent, coverage.error(), "Dataset Report", JOptionPane.ERROR_MESSAGE);
+                    }
+                    new StructuralCoverageDialog(parent, coverage).setVisible(true);
                 },
                 error -> JOptionPane.showMessageDialog(
                         parent,
@@ -179,21 +226,20 @@ final class StructuralCoverageDialog extends JDialog {
         return rows;
     }
 
-    private record Estimate(StructuralCoverageSupport.CoverageReport report, PairwiseView pairs) {}
-
     private void calculateCoverage() {
         try {
             List<StructuralCoverageSupport.ParameterSelectionRow> rows = selectionRows();
             int buckets = pairwise.bucketCount();
+            int selected = selector.getSelectedIndex();
 
             BackgroundTaskRunner.run(
                     this,
                     "Estimate Coverage",
                     "Calculating pruning, parameter and pairwise coverage...",
-                    () -> new Estimate(StructuralCoverageSupport.analyze(context, rows), pairwise.calculate(buckets)),
-                    estimate -> {
-                        pairwise.display(estimate.pairs());
-                        CoverageReportDialog reportDialog = new CoverageReportDialog(this, estimate);
+                    () -> coverage.calculate(rows, buckets),
+                    estimates -> {
+                        pairwise.display(estimates.get(selected).pairs());
+                        CoverageReportDialog reportDialog = new CoverageReportDialog(this, estimates, selected);
                         reportDialog.setVisible(true);
                     },
                     error -> JOptionPane.showMessageDialog(
@@ -241,8 +287,9 @@ final class StructuralCoverageDialog extends JDialog {
         private final PairwiseView pairwise;
         private final PairwiseCoverage.Result pairs;
 
-        private CoverageReportDialog(JDialog parent, Estimate estimate) {
+        private CoverageReportDialog(JDialog parent, List<DatasetCoverage.Estimate> estimates, int selected) {
             super(parent, "Estimate Coverage Report", true);
+            var estimate = estimates.get(selected);
             var report = estimate.report();
             pairwise = estimate.pairs();
             pairs = pairwise.counted();
@@ -258,7 +305,8 @@ final class StructuralCoverageDialog extends JDialog {
             title.setForeground(TEXT_PRIMARY);
 
             JLabel subtitle = new JLabel(
-                    "Project: " + report.projectName() + "    Scenarios analyzed: " + report.scenarioCount(),
+                    "Project: " + report.projectName() + "    Data set: " + estimate.selection().name()
+                            + "    Scenarios analyzed: " + report.scenarioCount(),
                     SwingConstants.LEFT
             );
             subtitle.setForeground(TEXT_SECONDARY);
@@ -274,6 +322,19 @@ final class StructuralCoverageDialog extends JDialog {
             tabs.addTab("Structural Details", wrapTable(buildStructuralTable(report)));
             tabs.addTab("Parameter Details", wrapTable(buildParameterTable(report)));
             tabs.addTab("Pairwise Details", PairwiseCoveragePanel.details(pairwise));
+            if (estimates.size() > 1) {
+                var table = new JTable(DatasetCoverage.table(estimates)) {
+                    @Override public String getToolTipText(java.awt.event.MouseEvent e) {
+                        int row = rowAtPoint(e.getPoint());
+                        int col = columnAtPoint(e.getPoint());
+                        return row < 0 || col < 0 ? null : getValueAt(row, col).toString();
+                    }
+                };
+                int[] widths = {110, 75, 235, 80, 90, 120, 130, 125, 95};
+                for (int i = 0; i < widths.length; i++) table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+                table.setRowSelectionInterval(selected, selected);
+                tabs.addTab("Data Sets", wrapTable(table));
+            }
             add(tabs, BorderLayout.CENTER);
 
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));

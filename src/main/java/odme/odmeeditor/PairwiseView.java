@@ -25,6 +25,10 @@ final class PairwiseView {
     private final Map<String, String> labels = new HashMap<>();
 
     PairwiseView(Result all, PairExclusions settings) {
+        this(all, settings, all);
+    }
+
+    PairwiseView(Result all, PairExclusions settings, Result whole) {
         this.all = all;
         this.settings = settings;
         var included = new ArrayList<Pair>();
@@ -55,7 +59,14 @@ final class PairwiseView {
             if (!names.add(name)) repeated.add(name);
         }
         labels.replaceAll((path, name) -> repeated.contains(name) ? qualifiedName(path, name) : name);
+        // A specialization can be fixed in this set but still vary in the project.
+        var absentHere = new HashSet<Key>();
+        if (all != whole) {
+            for (Pair pair : whole.pairs()) absentHere.add(Key.of(pair));
+            absentHere.removeAll(active);
+        }
         exclusions = settings.reasons().keySet().stream()
+                .filter(key -> !absentHere.contains(key))
                 .map(key -> new Exclusion(key, label(key.first()), label(key.second()),
                         settings.reasons().get(key), active.contains(key))).toList();
     }
