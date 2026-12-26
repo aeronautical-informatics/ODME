@@ -58,9 +58,6 @@ public class ODMEEditor extends JPanel {
     
     public static UndoManager undoJtree = new UndoManager();
     public static boolean undoControlForSubTree = false;
-    public static int sesValidationControl = 0;
-    public static int errorPresentInSES  = 0;
-    public static String errorMessageInSES = null;
     public static DynamicTree treePanel;
     
     public static Constraint scenarioConstraint;
@@ -405,9 +402,7 @@ public class ODMEEditor extends JPanel {
     public static boolean prepareXmlForDisplayOrValidation() {
         if (!saveChanges()) return false;
         fileConversion.createSES(EditorContext.getInstance().getWorkingDir() + "/ses.xsd");
-        if (!prepareXml(true, false)) return false;
-        sesValidationControl = 1;
-        return true;
+        return prepareXml(true, false);
     }
 
     private void tabbedPaneChange() {
@@ -461,4 +456,3 @@ public class ODMEEditor extends JPanel {
         north.repaint();
     }
 }
-
