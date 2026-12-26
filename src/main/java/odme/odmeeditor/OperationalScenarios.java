@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** A private editing session over the original JSON tree, including fields owned by later versions. */
@@ -169,6 +170,26 @@ public final class OperationalScenarios {
             }
         }
         return -1;
+    }
+
+    /** Describe the complete effect of the proposed merge before any file or link is changed. */
+    public Optional<String> mergeQuestion(Path folder, String tree, int selected) throws IOException {
+        int owner = treeOwner(tree);
+        if (owner == selected) return Optional.empty();
+        if (selected < 0) {
+            return Optional.of("Remove the link between " + tree + " and " + label(get(owner)) + "?");
+        }
+
+        var target = get(selected);
+        String oldTree = target.path("behaviorTree").asText();
+        String move = owner < 0 ? "" : "Move " + tree + " from " + label(get(owner)) + " to " + label(target);
+        if (oldTree.isBlank()) return owner < 0 ? Optional.empty() : Optional.of(move + "?");
+
+        long others = DynamicScenarios.scan(file.getParent()).otherUsers(oldTree, folder);
+        String action = owner < 0 ? "Replace it with " + tree + "?" : move + " and replace " + oldTree + "?";
+        String loss = others == 1 ? " will lose its link." : " will lose their link.";
+        return Optional.of(label(target) + " is linked to " + oldTree + ". " + action + "\n"
+                + others + " other dynamic scenario" + (others == 1 ? "" : "s") + " with " + oldTree + loss);
     }
 
     /** Stage a confirmed transfer without changing the open session if the merge fails. */

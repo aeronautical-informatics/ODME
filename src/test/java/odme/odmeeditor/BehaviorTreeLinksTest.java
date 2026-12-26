@@ -149,6 +149,67 @@ class BehaviorTreeLinksTest {
     }
 
     @Test
+    void renamingLinkedTreeWarnsOnlyAboutOtherUsersBeforeChangingAnything() throws Exception {
+        var data = model();
+        var folder = dynamic("Current", "B2", "Test-B");
+        for (int i = 0; i < 8; i++) dynamic("Other" + i, "B2", i == 7 ? "Reference" : "Test-B");
+        dynamic("Unrelated", "B3", "");
+        var original = Files.readAllBytes(project.resolve(OperationalScenarios.FILE));
+
+        assertThat(data.mergeQuestion(folder, "B2_Variant", 0)).contains(
+                "OS-1 — Cloud is linked to B2. Replace it with B2_Variant?\n"
+                        + "8 other dynamic scenarios with B2 will lose their link.");
+        assertThat(data.treeOwner("B2")).isZero();
+        assertThat(data.treeOwner("B2_Variant")).isEqualTo(-1);
+        assertThat(Files.readAllBytes(project.resolve(OperationalScenarios.FILE))).isEqualTo(original);
+        assertThat(BehaviourXmlWorkflow.readTreeName(folder.resolve(TREE))).isEqualTo("B2");
+        assertThat(folder.resolve(MERGED)).doesNotExist();
+    }
+
+    @Test
+    void moveAndReplacementShareOneQuestionAndCountAllUsersOfTheDisplacedTree() throws Exception {
+        var data = model();
+        data.get(1).put("behaviorTree", "B3");
+        data.save(false);
+        var folder = dynamic("Current", "B2", "Test-B");
+        dynamic("Rain", "B3", "Reference");
+
+        assertThat(data.mergeQuestion(folder, "B2", 1)).contains(
+                "OS-2 — Rain is linked to B3. Move B2 from OS-1 — Cloud to OS-2 — Rain and replace B3?\n"
+                        + "1 other dynamic scenario with B3 will lose its link.");
+        assertThat(data.treeOwner("B2")).isZero();
+        assertThat(data.treeOwner("B3")).isOne();
+        BehaviourXmlWorkflow.mergeIntoScenario(folder.resolve(INPUT), folder.resolve(TREE), folder.resolve(MERGED),
+                data, "B2", 1);
+        var saved = OperationalScenarios.load(project);
+        assertThat(saved.treeOwner("B2")).isOne();
+        assertThat(saved.treeOwner("B3")).isEqualTo(-1);
+    }
+
+    @Test
+    void unchangedLinksAndNewAssignmentsNeedNoConfirmation() throws Exception {
+        var data = model();
+        var folder = dynamic("Current", "B2", "Test-B");
+        assertThat(data.mergeQuestion(folder, "B2", 0)).isEmpty();
+        assertThat(data.mergeQuestion(folder, "Unused", 1)).isEmpty();
+        assertThat(data.mergeQuestion(folder, "B2", 1)).contains("Move B2 from OS-1 — Cloud to OS-2 — Rain?");
+    }
+
+    @Test
+    void emptySelectionMergesRenamedTreeWithoutReplacingOriginalLink() throws Exception {
+        var data = model();
+        var folder = dynamic("Current", "B2", "Test-B");
+        assertThat(data.mergeQuestion(folder, "B2_Variant", -1)).isEmpty();
+        BehaviourXmlWorkflow.mergeIntoScenario(folder.resolve(INPUT), folder.resolve(TREE), folder.resolve(MERGED),
+                data, "B2_Variant", -1);
+        var saved = OperationalScenarios.load(project);
+        assertThat(saved.treeOwner("B2")).isZero();
+        assertThat(saved.treeOwner("B2_Variant")).isEqualTo(-1);
+        assertThat(BehaviourXmlWorkflow.readTreeName(folder.resolve(TREE))).isEqualTo("B2_Variant");
+        assertThat(Files.readString(folder.resolve(MERGED))).doesNotContain("operationalScenario", "requirement");
+    }
+
+    @Test
     void mergeRenamesTreeAndTransfersLink() throws Exception {
         var data = model();
         var folder = dynamic("Test", "MainTree", "");

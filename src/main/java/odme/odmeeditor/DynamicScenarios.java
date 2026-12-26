@@ -55,6 +55,12 @@ final class DynamicScenarios {
 
     Set<String> names() { return counts.keySet(); }
 
+    long otherUsers(String tree, Path currentFolder) {
+        Path current = currentFolder.toAbsolutePath().normalize();
+        return entries.stream().filter(entry -> entry.tree().equals(tree))
+                .filter(entry -> !entry.folder().toAbsolutePath().normalize().equals(current)).count();
+    }
+
     String summary(String tree) {
         var datasets = counts.get(tree);
         if (datasets == null) return tree.isBlank() ? "" : "0 dynamic scenarios";

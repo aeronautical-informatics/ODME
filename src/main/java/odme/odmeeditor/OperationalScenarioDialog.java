@@ -141,7 +141,7 @@ public final class OperationalScenarioDialog extends JDialog {
         controls.add(create);
         controls.add(duplicate);
         controls.add(delete);
-        var update = new JButton("Update scenario files.");
+        var update = new JButton("Update scenario files…");
         update.addActionListener(e -> updateScenarios());
         var actions = new JPanel(new BorderLayout());
         actions.add(controls, BorderLayout.NORTH);

@@ -353,12 +353,10 @@ public class JtreeToGraphConvert {
                     continue;
                 }
                 int selected = scenario.getSelectedIndex() - 1;
-                int owner = data.treeOwner(tree);
-                if (owner >= 0 && owner != selected) {
-                    String question = selected < 0 ? "Remove the link from " + labels.get(owner) + "?"
-                            : "Move the link from " + labels.get(owner) + " to " + labels.get(selected) + "?";
-                    if (JOptionPane.showConfirmDialog(null, tree + "\n" + question, title,
-                            JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) continue;
+                var question = data.mergeQuestion(folder, tree, selected);
+                if (question.isPresent() && JOptionPane.showConfirmDialog(null, question.get(), title,
+                        JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+                    continue;
                 }
                 BehaviourXmlWorkflow.mergeIntoScenario(folder.resolve("xmlforxsd.xml"), output,
                         folder.resolve("MergedXMLforxsd.xml"), data, tree, selected);
