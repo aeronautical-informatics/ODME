@@ -31,7 +31,7 @@ public final class OperationalScenarios {
     private static final List<String> REQUIREMENT_FIELDS = List.of("name", "type", "verification", "criterion",
             "rationale", "status", "reviewedBy", "reviewDate");
     private static final Pattern SHALL = Pattern.compile("\\bshall\\b", Pattern.CASE_INSENSITIVE);
-    private static final List<String> FIELDS = List.of("category", "risk", "purpose", "status", "reviewedBy", "reviewDate");
+    private static final List<String> FIELDS = List.of("category", "risk", "purpose", "status", "reviewedBy", "reviewDate", "behaviorTree");
     static final List<String> CONDITIONS = List.of("condition", "value", "parameter", "basis");
     static final List<String> EVENTS = List.of("trigger", "event", "expectedOutput");
     private static final ObjectMapper JSON = new ObjectMapper()
@@ -45,7 +45,7 @@ public final class OperationalScenarios {
     private BigInteger lastRequirement;
     private byte[] original;
 
-    static OperationalScenarios load(Path project) throws IOException {
+    public static OperationalScenarios load(Path project) throws IOException {
         var file = project.resolve(FILE);
         try {
             byte[] bytes = read(file);
@@ -84,7 +84,10 @@ public final class OperationalScenarios {
                 if (!link.isTextual()) throw new IOException("Expected a scenario ID in requirement links.");
             }
         }
+        var trees = new HashSet<String>();
         for (var item : scenarios) {
+            String tree = item.path("behaviorTree").asText();
+            if (!tree.isBlank() && !trees.add(tree)) throw new IOException("Duplicate behavior tree " + tree + ".");
             checkStrings(item, List.of("id", "name", "description"));
             checkStrings(item, FIELDS);
             checkRows(item, "startConditions", CONDITIONS);
@@ -148,8 +151,37 @@ public final class OperationalScenarios {
     ObjectNode duplicate(int index) {
         var copy = get(index).deepCopy();
         copy.remove(REVIEW);
+        copy.remove("behaviorTree");
         copy.put("name", copy.path("name").asText() + " (copy)");
         return append(copy);
+    }
+
+    public List<String> scenarioLabels() {
+        var labels = new ArrayList<String>();
+        for (var item : scenarios) labels.add(label(item));
+        return labels;
+    }
+
+    public int treeOwner(String tree) {
+        if (!tree.isBlank()) {
+            for (int i = 0; i < size(); i++) {
+                if (tree.equals(get(i).path("behaviorTree").asText())) return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Stage a confirmed transfer without changing the open session if the merge fails. */
+    public OperationalScenarios withTree(String tree, int selected) throws IOException {
+        if (selected < -1 || selected >= size() || tree.isBlank()) throw new IllegalArgumentException("Invalid tree link.");
+        var copy = new OperationalScenarios(file, root.deepCopy(), original);
+        copy.last = last;
+        copy.lastRequirement = lastRequirement;
+        int owner = treeOwner(tree);
+        if (owner >= 0) copy.get(owner).remove("behaviorTree");
+        if (selected >= 0) copy.get(selected).put("behaviorTree", tree);
+        copy.validate();
+        return copy;
     }
 
     int requirementCount() { return requirements.size(); }
@@ -251,6 +283,10 @@ public final class OperationalScenarios {
             var item = get(i);
             String id = item.path("id").asText();
             if (id.isBlank()) throw new InvalidScenario(i, id, "ID is required.");
+            String tree = item.path("behaviorTree").asText();
+            if (!tree.isBlank() && treeOwner(tree) != i) {
+                throw new InvalidScenario(i, id, FILE + " has a duplicate behavior tree " + tree + ".");
+            }
             if (item.path("name").asText().isBlank()) throw new InvalidScenario(i, id, "Name is required.");
             if (item.path("description").asText().isBlank()) throw new InvalidScenario(i, id, "Description is required.");
             String date = item.path("reviewDate").asText();
@@ -333,18 +369,22 @@ public final class OperationalScenarios {
         Conflict() { super(FILE + " changed on disk. Overwrite the changes?"); }
     }
 
-    boolean changedOnDisk() throws IOException { return !Arrays.equals(original, read(file)); }
+    public boolean changedOnDisk() throws IOException { return !Arrays.equals(original, read(file)); }
 
     @FunctionalInterface
     interface Replace {
         void move(Path temp, Path target) throws IOException;
     }
 
-    private static void replace(Path temp, Path target) throws IOException {
+    static void replace(Path temp, Path target) throws IOException {
         Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
-    private static void write(Path file, byte[] bytes, Replace replace) throws IOException {
+    public static void writeAtomically(Path file, byte[] bytes) throws IOException {
+        write(file.toAbsolutePath(), bytes, OperationalScenarios::replace);
+    }
+
+    static void write(Path file, byte[] bytes, Replace replace) throws IOException {
         Path temp = Files.createTempFile(file.getParent(), "operational_scenarios-", ".tmp");
         try {
             Files.write(temp, bytes);
@@ -354,7 +394,7 @@ public final class OperationalScenarios {
         }
     }
 
-    void save(boolean overwrite) throws IOException {
+    public void save(boolean overwrite) throws IOException {
         save(overwrite, OperationalScenarios::replace);
     }
 

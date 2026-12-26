@@ -2,6 +2,9 @@ package behaviourtreetograph;
 
 import odme.core.EditorContext;
 import javax.swing.JOptionPane;
+import javax.swing.JComboBox;
+import javax.swing.JTextField;
+import odme.odmeeditor.OperationalScenarios;
 import com.mxgraph.model.mxCell;
 import odme.behaviour.ODMEBehaviourEditor;
 import odme.core.FileConvertion;
@@ -267,7 +270,7 @@ public class JtreeToGraphConvert {
     }
 
     //check it later now i comment it and use previous code
-    public static void behaviourGraphToXML() {
+    public static boolean behaviourGraphToXML() {
         Object[] cells = benhaviourGraph.getChildVertices(benhaviourGraph.getDefaultParent());
         mxCell rootcell = null;
 
@@ -307,30 +310,64 @@ public class JtreeToGraphConvert {
 
             path = EditorContext.getInstance().getFileLocation() + "/" + EditorContext.getInstance().getProjName() +  "/" + selectedScenario   + "/behaviourxml.xml";
 
-            JtreeToGraphSave.saveToXMLFile(calendarDOMDoc, path);
+            if (!JtreeToGraphSave.saveToXMLFile(calendarDOMDoc, path)) {
+                throw new TransformerException("Could not save " + path);
+            }
         }
         catch (TransformerException ex) {
             Logger.getLogger(ODMEEditor.class.getName()).log(Level.SEVERE, null, ex);
+            JOptionPane.showMessageDialog(null, ex.getMessage(), "Save", JOptionPane.ERROR_MESSAGE);
+            return false;
         }
 
         // converting XML tags according to requirement.
-        JtreeToGraphModify.modifiyXMLFile();
+        return JtreeToGraphModify.modifiyXMLFile();
 
     }
 
-    public static void mergeBehaviourWithXSD(){
-        Path scenarioDirectory = Path.of(EditorContext.getInstance().getFileLocation(),
-                EditorContext.getInstance().getProjName(), selectedScenario);
-        try {
-            BehaviourXmlWorkflow.mergeIntoScenario(
-                    scenarioDirectory.resolve("xmlforxsd.xml"),
-                    scenarioDirectory.resolve("OutputBehaviourxml.xml"),
-                    scenarioDirectory.resolve("MergedXMLforxsd.xml"));
-        } catch (Exception exception) {
-            exception.printStackTrace();
-            JOptionPane.showMessageDialog(null, "An error occurred: " + exception.getMessage(),
-                    "Error", JOptionPane.ERROR_MESSAGE);
+    public static boolean mergeBehaviourWithXSD() {
+        String title = "Merge Behaviour with XSD File";
+        if (selectedScenario == null || selectedScenario.isBlank()) {
+            JOptionPane.showMessageDialog(null, "Choose a scenario from Sync Behaviour first.", title,
+                    JOptionPane.WARNING_MESSAGE);
+            return false;
         }
+        try {
+            Path project = Path.of(EditorContext.getInstance().getProjectDir());
+            Path folder = project.resolve(selectedScenario);
+            Path output = folder.resolve("OutputBehaviourxml.xml");
+            var data = OperationalScenarios.load(project);
+            var labels = data.scenarioLabels();
+            String current = BehaviourXmlWorkflow.readTreeName(output);
+            var name = new JTextField(current, 28);
+            var scenario = new JComboBox<String>();
+            scenario.addItem("");
+            labels.forEach(scenario::addItem);
+            scenario.setSelectedIndex(data.treeOwner(current) + 1);
+            Object[] fields = {"Behavior tree name *", name, "Operational scenario (optional)", scenario};
+            while (JOptionPane.showConfirmDialog(null, fields, title, JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+                String tree = name.getText().strip();
+                if (tree.isEmpty()) {
+                    JOptionPane.showMessageDialog(null, "Enter a behavior tree name.", title, JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+                int selected = scenario.getSelectedIndex() - 1;
+                int owner = data.treeOwner(tree);
+                if (owner >= 0 && owner != selected) {
+                    String question = selected < 0 ? "Remove the link from " + labels.get(owner) + "?"
+                            : "Move the link from " + labels.get(owner) + " to " + labels.get(selected) + "?";
+                    if (JOptionPane.showConfirmDialog(null, tree + "\n" + question, title,
+                            JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) continue;
+                }
+                BehaviourXmlWorkflow.mergeIntoScenario(folder.resolve("xmlforxsd.xml"), output,
+                        folder.resolve("MergedXMLforxsd.xml"), data, tree, selected);
+                return true;
+            }
+        } catch (Exception exception) {
+            JOptionPane.showMessageDialog(null, "Could not merge the behavior tree.\n" + exception.getMessage(),
+                    title, JOptionPane.ERROR_MESSAGE);
+        }
+        return false;
     }
-
 }

@@ -71,6 +71,17 @@ class AutomaticScenarioGenerationSeedTest {
         });
     }
 
+    @Test
+    void linkedBehaviorTreesDoNotChangeAnyGeneratedBytes() throws Exception {
+        compareSeededProjects(Fallback.RESAMPLE, replay -> {
+            var data = OperationalScenarios.load(replay);
+            data.add().put("name", "Approach").put("description", "Cloud break-out").put("behaviorTree", "B2");
+            data.addRequirement().put("text", "The function shall report runway visibility.");
+            data.setLinked(0, "OS-1", true);
+            data.save(false);
+        });
+    }
+
     @FunctionalInterface
     private interface ReplaySetup {
         void prepare(Path replay) throws Exception;
