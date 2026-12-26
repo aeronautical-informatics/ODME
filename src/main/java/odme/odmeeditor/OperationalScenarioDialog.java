@@ -19,17 +19,20 @@ import java.util.Map;
 /** Project-level descriptions. Opening this dialog never saves or switches the active model. */
 public final class OperationalScenarioDialog extends JDialog {
     private static final String TITLE = "Operational Scenario Editor";
-    private record Input(OperationalScenarios data, OperationalParameters parameters) {}
+    private record Input(Path folder, OperationalScenarios data, OperationalParameters parameters, DynamicScenarios trees) {}
 
     public static void open(JFrame owner, Path project, String name) {
         BackgroundTaskRunner.run(owner, TITLE, "Reading operational scenarios…",
-                () -> new Input(OperationalScenarios.load(project), OperationalParameters.load(project, name)),
+                () -> new Input(project, OperationalScenarios.load(project), OperationalParameters.load(project, name),
+                        DynamicScenarios.scan(project)),
                 input -> new OperationalScenarioDialog(owner, name, input).setVisible(true));
     }
 
     private final OperationalScenarios data;
     private final String title;
     private final String project;
+    private final Path folder;
+    private final BehaviorTreeSelector treeSelector;
     private final JTabbedPane tabs = new JTabbedPane();
     private final OperationalRequirementsPanel requirements;
     private final OperationalLinks links;
@@ -63,6 +66,8 @@ public final class OperationalScenarioDialog extends JDialog {
         title = getTitle();
         this.project = project;
         data = input.data();
+        folder = input.folder();
+        treeSelector = new BehaviorTreeSelector(data, input.trees(), this::markChanged);
         links = new OperationalLinks(data, this::markChanged);
         requirements = new OperationalRequirementsPanel(data, this::markChanged);
         list = new JTable(listModel);
@@ -136,7 +141,12 @@ public final class OperationalScenarioDialog extends JDialog {
         controls.add(create);
         controls.add(duplicate);
         controls.add(delete);
-        panel.add(controls, BorderLayout.SOUTH);
+        var update = new JButton("Update scenario files…");
+        update.addActionListener(e -> updateScenarios());
+        var actions = new JPanel(new BorderLayout());
+        actions.add(controls, BorderLayout.NORTH);
+        actions.add(update, BorderLayout.SOUTH);
+        panel.add(actions, BorderLayout.SOUTH);
         return panel;
     }
 
@@ -184,7 +194,8 @@ public final class OperationalScenarioDialog extends JDialog {
         outside.add(intended, BorderLayout.NORTH);
         outside.add(new JLabel("Reason"), BorderLayout.WEST);
         outside.add(reason, BorderLayout.CENTER);
-        place(form, outside, 4, 0, 1, 1);
+        place(form, treeSelector, 4, 0, 1, 1);
+        place(form, outside, 5, 0, 1, 1);
         return form;
     }
 
@@ -279,6 +290,7 @@ public final class OperationalScenarioDialog extends JDialog {
             list.scrollRectToVisible(list.getCellRect(index, 0, true));
             id.setText(item.path("id").asText());
             links.showRequirements(id.getText());
+            treeSelector.bind(index);
             category.getModel().setSelectedItem(item.path("category").asText());
             fields.forEach((key, field) -> {
                 field.setText(item.path(key).asText());
@@ -364,6 +376,41 @@ public final class OperationalScenarioDialog extends JDialog {
                     TITLE, JOptionPane.ERROR_MESSAGE);
         }
         return false;
+    }
+
+    private void updateScenarios() {
+        commit();
+        if (dirty && (JOptionPane.showConfirmDialog(this, "Save changes before updating scenario files?", TITLE,
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION || !save())) return;
+
+        BackgroundTaskRunner.run(this, TITLE, "Checking dynamic scenario files…",
+                () -> DynamicScenarios.scan(folder).plan(data), plan -> {
+                    String summary = plan.total() + " dynamic scenarios, " + plan.linked() + " linked. "
+                            + plan.changes().size() + " files will be updated.\n"
+                            + plan.unmerged() + " never merged and skipped.";
+                    if (plan.changes().isEmpty()) {
+                        showUpdateResult(summary, plan.failures());
+                        return;
+                    }
+                    if (JOptionPane.showConfirmDialog(this, summary + "\nUpdate these files?", TITLE,
+                            JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+                    BackgroundTaskRunner.run(this, TITLE, "Updating dynamic scenario files…", plan::apply, errors -> {
+                        int written = plan.changes().size() - (errors.size() - plan.failures().size());
+                        showUpdateResult(written + " files updated. " + plan.unmerged() + " never merged and skipped.", errors);
+                    });
+                });
+    }
+
+    private void showUpdateResult(String summary, List<String> errors) {
+        if (errors.isEmpty()) {
+            JOptionPane.showMessageDialog(this, summary, TITLE, JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        var files = new JTextArea(String.join("\n", errors), Math.min(10, errors.size()), 55);
+        files.setEditable(false);
+        files.setCaretPosition(0);
+        JOptionPane.showMessageDialog(this, new Object[]{summary, "Could not read or update", new JScrollPane(files)},
+                TITLE, JOptionPane.WARNING_MESSAGE);
     }
 
     private void exportXml() {

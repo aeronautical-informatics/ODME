@@ -135,7 +135,7 @@ public class ToolBarBehaviour {
 	public void saveGraph() {
 
 		ODMEBehaviourEditor.treePanel.saveTreeModel();
-		JtreeToGraphConvert.behaviourGraphToXML();
+		if (!JtreeToGraphConvert.behaviourGraphToXML()) return;
 		JOptionPane.showMessageDialog(MainWindow.frame, "Saved Successfully.", "Save",
 				JOptionPane.INFORMATION_MESSAGE);
 	}
@@ -170,7 +170,7 @@ public class ToolBarBehaviour {
 
 
 	private void mergeXML(){
-		JtreeToGraphConvert.mergeBehaviourWithXSD();
+		if (!JtreeToGraphConvert.mergeBehaviourWithXSD()) return;
 		JOptionPane.showMessageDialog(MainWindow.frame, "Merged Successfully.", "Merge Behaviour with XSD File",
 				JOptionPane.INFORMATION_MESSAGE);
 	}
@@ -215,4 +215,3 @@ public class ToolBarBehaviour {
 		JtreeToGraphGeneral.zoomOut();
 	}
 }
-

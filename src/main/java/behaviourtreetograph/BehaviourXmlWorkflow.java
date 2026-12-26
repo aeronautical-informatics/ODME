@@ -1,5 +1,7 @@
 package behaviourtreetograph;
 
+import odme.odmeeditor.OperationalScenarioXml;
+import odme.odmeeditor.OperationalScenarios;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -14,7 +16,10 @@ import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /** XML-safe export and merge operations for behavior models. */
@@ -29,17 +34,18 @@ public final class BehaviourXmlWorkflow {
      */
     public static void exportBehaviourTree(Path graphXml, Path outputXml) throws Exception {
         Document source = parse(graphXml);
+        String name = Files.notExists(outputXml) ? MAIN_TREE_ID : readTreeName(outputXml);
         Document output = newDocument();
         Element root = output.createElement("root");
-        root.setAttribute("main_tree_to_execute", MAIN_TREE_ID);
+        root.setAttribute("main_tree_to_execute", name);
         output.appendChild(root);
 
         Element tree = output.createElement("BehaviourTree");
-        tree.setAttribute("ID", MAIN_TREE_ID);
+        tree.setAttribute("ID", name);
         root.appendChild(tree);
 
         appendConvertedChildren(source.getDocumentElement(), tree, output);
-        write(output, outputXml);
+        OperationalScenarios.writeAtomically(outputXml, encode(output));
     }
 
     /**
@@ -48,21 +54,63 @@ public final class BehaviourXmlWorkflow {
      */
     public static void mergeIntoScenario(Path scenarioXml, Path behaviourXml, Path outputXml)
             throws Exception {
+        var project = scenarioXml.toAbsolutePath().getParent().getParent();
+        var data = OperationalScenarios.load(project);
+        var behaviour = parse(behaviourXml);
+        String tree = treeId(behaviour.getDocumentElement());
+        var scenario = merged(scenarioXml, behaviour, tree, data);
+        OperationalScenarios.writeAtomically(outputXml, encode(scenario));
+    }
+
+    /** Apply a confirmed rename and link selection. Prepare both XML documents before replacing any file. */
+    public static void mergeIntoScenario(Path scenarioXml, Path behaviourXml, Path outputXml,
+                                         OperationalScenarios data, String name, int selected) throws Exception {
+        String tree = name.strip();
+        if (tree.isEmpty()) throw new IOException("Enter a behavior tree name.");
+        byte[] oldTree = Files.readAllBytes(behaviourXml);
+        var behaviour = parse(oldTree);
+        var root = behaviour.getDocumentElement();
+        treeId(root);
+        root.setAttribute("main_tree_to_execute", tree);
+        ((Element) root.getElementsByTagName("BehaviourTree").item(0)).setAttribute("ID", tree);
+        boolean linkChanged = data.treeOwner(tree) != selected;
+        var pending = linkChanged ? data.withTree(tree, selected) : data;
+        byte[] merged = encode(merged(scenarioXml, behaviour, tree, pending));
+        byte[] renamed = encode(behaviour);
+        byte[] previous = Files.notExists(outputXml) ? null : Files.readAllBytes(outputXml);
+        if (data.changedOnDisk()) throw new IOException("Operational scenarios changed on disk. Reopen Merge.");
+        OperationalScenarios.writeAtomically(behaviourXml, renamed);
+        try {
+            OperationalScenarios.writeAtomically(outputXml, merged);
+            if (linkChanged) {
+                try {
+                    pending.save(false);
+                } catch (Exception failure) {
+                    if (previous == null) Files.deleteIfExists(outputXml);
+                    else OperationalScenarios.writeAtomically(outputXml, previous);
+                    throw failure;
+                }
+            }
+        } catch (Exception failure) {
+            OperationalScenarios.writeAtomically(behaviourXml, oldTree);
+            throw failure;
+        }
+    }
+
+    private static Document merged(Path scenarioXml, Document behaviour, String name, OperationalScenarios data)
+            throws Exception {
         Document scenario = parse(scenarioXml);
         Element scenarioRoot = scenario.getDocumentElement();
         if (!"entity".equals(scenarioRoot.getTagName())) {
             throw new IOException("Scenario XML root must be <entity>: " + scenarioXml);
         }
-
-        Document behaviour = parse(behaviourXml);
-        String name = treeId(behaviour.getDocumentElement());
         removeExistingBehaviour(scenarioRoot, name);
-
         Element wrapper = scenario.createElement("behaviour");
         wrapper.setAttribute("name", name);
         wrapper.appendChild(scenario.importNode(behaviour.getDocumentElement(), true));
         scenarioRoot.appendChild(wrapper);
-        write(scenario, outputXml);
+        OperationalScenarioXml.replaceLinked(scenarioRoot, data, name);
+        return scenario;
     }
 
     private static void appendConvertedChildren(Node sourceParent, Element targetParent, Document output) {
@@ -123,7 +171,11 @@ public final class BehaviourXmlWorkflow {
         }
     }
 
-    private static String treeId(Element behaviourRoot) {
+    public static String readTreeName(Path file) throws Exception {
+        return treeId(parse(file).getDocumentElement());
+    }
+
+    private static String treeId(Element behaviourRoot) throws IOException {
         NodeList trees = behaviourRoot.getElementsByTagName("BehaviourTree");
         if (trees.getLength() > 0) {
             String id = ((Element) trees.item(0)).getAttribute("ID");
@@ -131,7 +183,7 @@ public final class BehaviourXmlWorkflow {
                 return id;
             }
         }
-        return MAIN_TREE_ID;
+        throw new IOException("The first BehaviourTree needs a nonblank ID.");
     }
 
     private static void removeExistingBehaviour(Element scenarioRoot, String name) {
@@ -147,12 +199,16 @@ public final class BehaviourXmlWorkflow {
     }
 
     private static Document parse(Path path) throws Exception {
+        return parse(Files.readAllBytes(path));
+    }
+
+    public static Document parse(byte[] bytes) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         factory.setExpandEntityReferences(false);
         DocumentBuilder builder = factory.newDocumentBuilder();
-        return builder.parse(path.toFile());
+        return builder.parse(new ByteArrayInputStream(bytes));
     }
 
     private static Document newDocument() throws Exception {
@@ -161,10 +217,12 @@ public final class BehaviourXmlWorkflow {
         return factory.newDocumentBuilder().newDocument();
     }
 
-    private static void write(Document document, Path path) throws Exception {
-        Transformer transformer = TransformerFactory.newInstance().newTransformer();
-        transformer.setOutputProperty(OutputKeys.INDENT, "yes");
-        transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2");
-        transformer.transform(new DOMSource(document), new StreamResult(path.toFile()));
+    public static byte[] encode(Document document) throws Exception {
+        var out = new ByteArrayOutputStream();
+        Transformer transformer = TransformerFactory.newDefaultInstance().newTransformer();
+        // Indentation adds text nodes to the embedded behavior on each refresh.
+        transformer.setOutputProperty(OutputKeys.INDENT, "no");
+        transformer.transform(new DOMSource(document), new StreamResult(out));
+        return out.toByteArray();
     }
 }

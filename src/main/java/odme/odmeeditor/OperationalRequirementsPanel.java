@@ -54,7 +54,7 @@ final class OperationalRequirementsPanel extends JPanel {
         details.add(new JLabel("Choose New to create a requirement.", SwingConstants.CENTER), "empty");
         details.setMinimumSize(new Dimension(400, 180));
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, navigation(), details);
-        split.setDividerLocation(195);
+        split.setDividerLocation(270);
         split.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
         add(split, BorderLayout.CENTER);
         fields.forEach((key, field) -> onTextChange(field, () -> {
