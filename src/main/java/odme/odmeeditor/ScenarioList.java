@@ -208,12 +208,21 @@ public class ScenarioList extends JPanel {
             }
         });
         JScrollPane actions = new JScrollPane(toolBar, JScrollPane.VERTICAL_SCROLLBAR_NEVER,
-                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED) {
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                if (getWidth() < size.width) {
+                    size.height += getHorizontalScrollBar().getPreferredSize().height;
+                }
+                return size;
+            }
+        };
         actions.setBorder(BorderFactory.createEmptyBorder());
         frame.add(actions, BorderLayout.NORTH);
         frame.add(new JScrollPane(table), BorderLayout.CENTER);
         Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-        frame.setSize(Math.min(1260, screen.width - 40), Math.min(520, screen.height - 80));
+        frame.setSize(Math.min(1400, screen.width - 40), Math.min(520, screen.height - 80));
         frame.setLocationRelativeTo(null);
         frame.setResizable(true);
         frame.setVisible(true);
