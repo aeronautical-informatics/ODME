@@ -525,7 +525,7 @@ final class StructuralCoverageSupport {
         return keys;
     }
 
-    private static List<CoverageBin> buildBins(ParameterDefinition definition, ParameterSelectionRow row) {
+    static List<CoverageBin> buildBins(ParameterDefinition definition, ParameterSelectionRow row) {
         if (row != null && row.customBins() != null && !row.customBins().trim().isEmpty()) {
             return parseCustomBins(definition.variableName(), row.customBins(), "int".equals(definition.type()));
         }
@@ -540,7 +540,7 @@ final class StructuralCoverageSupport {
             throw new IllegalArgumentException("Invalid bin size for " + definition.variableName() + ": " + rawBinSize);
         }
 
-        if (binSize <= 0.0) {
+        if (!Double.isFinite(binSize) || binSize <= 0.0) {
             throw new IllegalArgumentException("Bin size must be positive for " + definition.variableName());
         }
 
@@ -624,7 +624,7 @@ final class StructuralCoverageSupport {
 
             double lower = Double.parseDouble(matcher.group(1));
             double upper = Double.parseDouble(matcher.group(2));
-            if (upper < lower) {
+            if (!Double.isFinite(lower) || !Double.isFinite(upper) || upper < lower) {
                 throw new IllegalArgumentException(
                         "Custom bin upper bound must be >= lower bound for " + variableName + ": '" + trimmed + "'");
             }

@@ -5,6 +5,22 @@ List > Estimate Coverage > Parameter Coverage Map**.
 
 ## All parameters
 
+Select a data set and click **Calculate all parameters**. Each row uses the same
+buckets as **Coverage Estimate**. The lowest fraction covered appears first.
+**Covered** shows occupied buckets / total buckets.
+
+Red means an empty bucket. Occupied buckets shade from yellow to green as their
+scenario count approaches the row average, including empty buckets. Counts at
+or above the average are green. Numbers appear when they fit across the row.
+Hover over a bucket to see its range and exact count.
+
+Set **Bin Size** or **Custom Bins** in **Coverage Estimate**. Valid changes are
+saved per full ODD path in the project's `coverage.json` when you calculate
+coverage, calculate all parameters, or close the dialog. The report and its
+**Data Sets** tab use the same widths.
+
+## Advanced: all parameters
+
 Keep the default bandwidth of **5%** and adequacy target of **1**, then click
 **Calculate all parameters**. Each numeric parameter gets a heat strip, range,
 score, in-range sample count and excluded sample count. The dataset is the saved

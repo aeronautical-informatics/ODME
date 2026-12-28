@@ -72,6 +72,77 @@ class DatasetCoverageTest {
     }
 
     @Test
+    void widthsFollowFullPathsThroughReloadAndDatasetReports() throws Exception {
+        vars.add("Root/runwaySpec/A:z,double,0,0,100");
+        vars.add("Root/runwaySpec/C:z,double,1,0,10");
+        sample("Training", "runwaySpec=A", 1);
+        sample("Test", HELD, 2);
+        var context = prepare(HELD);
+        var widths = new BucketWidths(context);
+        var defaults = StructuralCoverageSupport.defaultSelectionRows(context);
+        assertThat(widths.rows()).isEqualTo(defaults);
+        assertThat(StructuralCoverageSupport.analyze(context, widths.rows()))
+                .isEqualTo(StructuralCoverageSupport.analyze(context, defaults));
+        widths.save(widths.rows());
+        var file = project.resolve("coverage.json");
+        assertThat(file).doesNotExist();
+
+        Files.writeString(file, "{\"extra\":42}");
+        var key = new PairExclusions.Key("Root/x", "Root/y");
+        PairExclusions.exclude(project, key, "Checked");
+        var edited = defaults.stream().map(row -> {
+            if (!row.variableName().equals("z")) return row;
+            boolean first = row.pathDisplay().endsWith(" > A");
+            return new StructuralCoverageSupport.ParameterSelectionRow(row.parameterId(), row.pathDisplay(),
+                    row.variableName(), row.type(), row.min(), row.max(), first ? "10" : "5", first ? "" : "0-5;5-10");
+        }).toList();
+        widths.save(edited);
+        var root = json.readTree(file.toFile());
+        assertThat(root.path("extra").asInt()).isEqualTo(42);
+        assertThat(root.path("bucketWidths").size()).isEqualTo(2);
+        assertThat(root.path("bucketWidths").path("Root/runwaySpec/A/z").path("binSize").asText()).isEqualTo("10");
+        assertThat(root.path("bucketWidths").path("Root/runwaySpec/C/z").path("customBins").asText()).isEqualTo("0-5;5-10");
+        assertThat(PairExclusions.load(project).reasons()).containsEntry(key, "Checked");
+        PairExclusions.exclude(project, new PairExclusions.Key("Root/x", "Root/runwaySpec"), "Also checked");
+        assertThat(json.readTree(file.toFile()).path("bucketWidths")).isEqualTo(root.path("bucketWidths"));
+        var reloaded = new BucketWidths(context);
+        assertThat(reloaded.ignoredEntries()).isFalse();
+        assertThat(reloaded.rows()).isEqualTo(edited);
+        var estimates = DatasetCoverage.load(context).calculate(reloaded.rows(), 10);
+        assertThat(named(estimates, "Training").report().totalParameterBins()).isEqualTo(20);
+        assertThat(named(estimates, "Test").report().totalParameterBins()).isEqualTo(12);
+        assertThat(estimates.get(0).report().totalParameterBins()).isEqualTo(22);
+    }
+
+    @Test
+    void staleAndInvalidWidthsAreIgnoredAndPreserved() throws Exception {
+        var context = prepare();
+        var file = project.resolve("coverage.json");
+        Files.writeString(file, """
+                {"bucketWidths":{"Root/x":{"binSize":"NaN","customBins":""},
+                                 "Gone/y":{"binSize":"10","customBins":""}}}
+                """);
+        var original = Files.readString(file);
+        var widths = new BucketWidths(context);
+        assertThat(widths.ignoredEntries()).isTrue();
+        assertThat(widths.rows()).isEqualTo(StructuralCoverageSupport.defaultSelectionRows(context));
+        widths.save(widths.rows());
+        assertThat(Files.readString(file)).isEqualTo(original);
+        var changes = widths.rows().stream().map(row ->
+                new StructuralCoverageSupport.ParameterSelectionRow(row.parameterId(), row.pathDisplay(),
+                        row.variableName(), row.type(), row.min(), row.max(), "1",
+                        row.variableName().equals("x") ? "bad" : "")).toList();
+        widths.save(changes);
+        var saved = json.readTree(file.toFile()).path("bucketWidths");
+        assertThat(saved.path("Root/x").path("binSize").asText()).isEqualTo("NaN");
+        assertThat(saved.path("Gone/y").path("binSize").asText()).isEqualTo("10");
+        assertThat(saved.path("Root/y").path("binSize").asText()).isEqualTo("1");
+        Files.writeString(file, original);
+        widths.save(changes);
+        assertThat(Files.readString(file)).isEqualTo(original);
+    }
+
+    @Test
     void appliesHeldOutRulesUsingActualOptionsAndIgnoresUnreadableScenarios() throws Exception {
         sample("Training", "runwaySpec=A", 1);
         var manual = sample("Test", "", 1);

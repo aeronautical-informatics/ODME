@@ -40,6 +40,7 @@ final class StructuralCoverageDialog extends JDialog {
     private final DatasetCoverage coverage;
     private final JComboBox<DatasetCoverage.Selection> selector;
     private final PairwiseCoveragePanel pairwise;
+    private final BucketWidths bucketWidths;
     private final JTable parameterTable;
     private final DefaultTableModel parameterModel;
 
@@ -90,7 +91,12 @@ final class StructuralCoverageDialog extends JDialog {
             }
         };
 
-        for (StructuralCoverageSupport.ParameterSelectionRow row : StructuralCoverageSupport.defaultSelectionRows(context)) {
+        bucketWidths = new BucketWidths(context);
+        if (bucketWidths.ignoredEntries()) {
+            JOptionPane.showMessageDialog(parent, "Some saved bucket widths are invalid or no longer apply. Defaults used.",
+                    "Coverage settings", JOptionPane.WARNING_MESSAGE);
+        }
+        for (StructuralCoverageSupport.ParameterSelectionRow row : bucketWidths.rows()) {
             parameterModel.addRow(new Object[]{
                     row.pathDisplay(),
                     row.variableName(),
@@ -160,9 +166,38 @@ final class StructuralCoverageDialog extends JDialog {
         bottomPanel.add(buttons, BorderLayout.SOUTH);
         add(bottomPanel, BorderLayout.SOUTH);
 
-        pack();
-        setMinimumSize(new Dimension(1100, 720));
-        setLocationRelativeTo(parent);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        fitToScreen(this, new Dimension(1100, 720));
+    }
+
+    @Override public void dispose() {
+        if (isDisplayable()) {
+            try {
+                selectionRows();
+            } catch (IllegalArgumentException ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage(), "Coverage settings", JOptionPane.WARNING_MESSAGE);
+            }
+        }
+        super.dispose();
+    }
+
+    static Dimension boundedSize(Dimension requested, Dimension usable) {
+        return new Dimension(Math.min(requested.width, Math.max(1, usable.width - 24)),
+                Math.min(requested.height, Math.max(1, usable.height - 24)));
+    }
+
+    private static void fitToScreen(JDialog dialog, Dimension minimum) {
+        // GraphicsConfiguration bounds and toolkit insets are both in Swing's logical pixels.
+        var screen = dialog.getOwner().getGraphicsConfiguration();
+        var area = screen.getBounds();
+        var insets = dialog.getToolkit().getScreenInsets(screen);
+        area.setBounds(area.x + insets.left, area.y + insets.top,
+                area.width - insets.left - insets.right, area.height - insets.top - insets.bottom);
+        dialog.setMinimumSize(boundedSize(minimum, area.getSize()));
+        dialog.pack();
+        dialog.setSize(boundedSize(dialog.getSize(), area.getSize()));
+        dialog.setLocation(area.x + (area.width - dialog.getWidth()) / 2,
+                area.y + (area.height - dialog.getHeight()) / 2);
     }
 
     private DatasetCoverage.Selection showSelection(JLabel label) {
@@ -222,6 +257,12 @@ final class StructuralCoverageDialog extends JDialog {
                     valueAt(row, 5),
                     valueAt(row, 6)
             ));
+        }
+        try {
+            bucketWidths.save(rows);
+        } catch (java.io.IOException ex) {
+            JOptionPane.showMessageDialog(this, "Could not save bucket widths: " + ex.getMessage(),
+                    "Coverage settings", JOptionPane.WARNING_MESSAGE);
         }
         return rows;
     }
@@ -344,10 +385,8 @@ final class StructuralCoverageDialog extends JDialog {
             buttons.add(closeButton);
             add(buttons, BorderLayout.SOUTH);
 
-            setMinimumSize(new Dimension(1050, 640));
             getContentPane().setBackground(PAGE_BACKGROUND);
-            pack();
-            setLocationRelativeTo(parent);
+            fitToScreen(this, new Dimension(1050, 640));
         }
 
         private JScrollPane wrapTable(JTable table) {

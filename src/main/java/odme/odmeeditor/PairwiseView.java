@@ -76,6 +76,13 @@ final class PairwiseView {
             if (!names.add(name)) repeated.add(name);
         }
         labels.replaceAll((path, name) -> repeated.contains(name) ? qualifiedName(path, name) : name);
+        // Two branches can also share the same immediate entity name.
+        names.clear();
+        repeated.clear();
+        for (String label : labels.values()) {
+            if (!names.add(label)) repeated.add(label);
+        }
+        labels.replaceAll((path, label) -> repeated.contains(label) ? path : label);
         return labels;
     }
 

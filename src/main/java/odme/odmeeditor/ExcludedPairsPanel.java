@@ -2,6 +2,10 @@ package odme.odmeeditor;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JList;
+import odme.sampling.PairwiseCoverage.Pair;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -74,28 +78,92 @@ final class ExcludedPairsPanel extends JPanel {
         }
     }
 
-    static String askReason(Component parent, PairExclusions.Key key, String previous) {
-        var reason = new JTextArea(previous, 4, 36);
-        reason.setLineWrap(true);
-        reason.setWrapStyleWord(true);
-        var label = new JLabel("Reason");
-        label.setLabelFor(reason);
-        var ok = new JButton("OK");
-        var cancel = new JButton("Cancel");
-        var pane = new JOptionPane(new Object[]{key.first(), key.second(), label, new JScrollPane(reason)},
-                JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION, null, new Object[]{ok, cancel}, ok);
-        ok.setEnabled(PairExclusions.validReason(previous));
-        reason.getDocument().addDocumentListener(new DocumentListener() {
-            private void refresh() { ok.setEnabled(PairExclusions.validReason(reason.getText())); }
-            public void insertUpdate(DocumentEvent event) { refresh(); }
-            public void removeUpdate(DocumentEvent event) { refresh(); }
-            public void changedUpdate(DocumentEvent event) { refresh(); }
-        });
-        ok.addActionListener(event -> pane.setValue(JOptionPane.OK_OPTION));
-        cancel.addActionListener(event -> pane.setValue(JOptionPane.CANCEL_OPTION));
-        var dialog = pane.createDialog(parent, previous == null ? "Exclude pair" : "Edit reason");
-        dialog.setVisible(true);
-        dialog.dispose();
-        return Integer.valueOf(JOptionPane.OK_OPTION).equals(pane.getValue()) ? reason.getText() : null;
+    /** Separate the Swing controls from the modal window so selection and validation work headlessly. */
+    static final class Form {
+        final JComboBox<String> first = new JComboBox<>();
+        final JComboBox<String> second = new JComboBox<>();
+        final JTextArea reason = new JTextArea(4, 36);
+        final JLabel warning = new JLabel(" ");
+        final JButton ok;
+        private final PairwiseView view;
+        private final PairExclusions.Key fixed;
+
+        Form(PairwiseView view, Pair selected, PairExclusions.Key fixed, String previous) {
+            this.view = view;
+            this.fixed = fixed;
+            ok = new JButton(fixed == null ? "Exclude pair" : "Save");
+            reason.setLineWrap(true);
+            reason.setWrapStyleWord(true);
+            reason.setText(previous);
+            if (fixed == null) {
+                configure(first);
+                configure(second);
+                for (var parameter : view.all().parameters()) first.addItem(parameter.path());
+                if (selected != null) first.setSelectedItem(selected.first().path());
+                first.addActionListener(event -> populateSecond((String) second.getSelectedItem()));
+                populateSecond(selected == null ? null : selected.second().path());
+                second.addActionListener(event -> refresh());
+            }
+            reason.getDocument().addDocumentListener(new DocumentListener() {
+                public void insertUpdate(DocumentEvent event) { refresh(); }
+                public void removeUpdate(DocumentEvent event) { refresh(); }
+                public void changedUpdate(DocumentEvent event) { refresh(); }
+            });
+            refresh();
+        }
+
+        private void configure(JComboBox<String> combo) {
+            combo.setRenderer(new DefaultListCellRenderer() {
+                @Override public Component getListCellRendererComponent(JList<?> list, Object value,
+                        int index, boolean selected, boolean focus) {
+                    var path = (String) value;
+                    super.getListCellRendererComponent(list, view.label(path), index, selected, focus);
+                    if (index >= 0 && selected) list.setToolTipText(path);
+                    return this;
+                }
+            });
+        }
+
+        private void populateSecond(String prefer) {
+            second.removeAllItems();
+            for (var parameter : view.all().parameters()) {
+                if (!parameter.path().equals(first.getSelectedItem())) second.addItem(parameter.path());
+            }
+            if (prefer != null) second.setSelectedItem(prefer);
+            refresh();
+        }
+
+        PairExclusions.Key key() {
+            if (fixed != null) return fixed;
+            if (first.getSelectedItem() == null || second.getSelectedItem() == null) return null;
+            return new PairExclusions.Key((String) first.getSelectedItem(), (String) second.getSelectedItem());
+        }
+
+        private void refresh() {
+            first.setToolTipText((String) first.getSelectedItem());
+            second.setToolTipText((String) second.getSelectedItem());
+            var key = key();
+            boolean duplicate = fixed == null && view.exclusions().stream().anyMatch(e -> e.key().equals(key));
+            warning.setText(duplicate ? "This pair is already excluded." : " ");
+            ok.setEnabled(key != null && !duplicate && PairExclusions.validReason(reason.getText()));
+        }
+
+        boolean show(Component parent) {
+            var label = new JLabel("Reason (required)");
+            label.setLabelFor(reason);
+            var cancel = new JButton("Cancel");
+            Object[] fields = fixed == null
+                    ? new Object[]{"This pair will no longer count in the pairwise coverage.",
+                            "Parameter 1", first, "Parameter 2", second, warning, label, new JScrollPane(reason)}
+                    : new Object[]{fixed.first(), fixed.second(), label, new JScrollPane(reason)};
+            var pane = new JOptionPane(fields, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
+                    null, new Object[]{ok, cancel}, ok);
+            ok.addActionListener(event -> pane.setValue(JOptionPane.OK_OPTION));
+            cancel.addActionListener(event -> pane.setValue(JOptionPane.CANCEL_OPTION));
+            var dialog = pane.createDialog(parent, fixed == null ? "Exclude pair" : "Edit reason");
+            dialog.setVisible(true);
+            dialog.dispose();
+            return Integer.valueOf(JOptionPane.OK_OPTION).equals(pane.getValue());
+        }
     }
 }
