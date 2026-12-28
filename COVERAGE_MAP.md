@@ -9,10 +9,19 @@ Select a data set and click **Calculate all parameters**. Each row uses the same
 buckets as **Coverage Estimate**. The lowest fraction covered appears first.
 **Covered** shows occupied buckets / total buckets.
 
-Red means an empty bucket. Occupied buckets shade from yellow to green as their
-scenario count approaches the row average, including empty buckets. Counts at
-or above the average are green. Numbers appear when they fit across the row.
-Hover over a bucket to see its range and exact count.
+Red means an empty bucket. Hover over a bucket to see its range and scenario
+count. **Shading is a visual aid only. It does not change coverage values.**
+
+For continuous parameters, each position counts nearby scenarios, including
+those in neighbouring buckets. A scenario's weight falls linearly from one at
+its value to zero at half the bucket width or 4% of the parameter range,
+whichever is larger. The comparison uses the same number of scenarios spread
+evenly across the range and accounts for the shorter neighbourhood at each end.
+
+Yellow means at most 25% of the expected support. Green means 100% or more.
+The colour changes gradually between these limits. Integer buckets use one
+colour each, comparing their count with the row mean across all buckets,
+including empty ones.
 
 Set **Bin Size** or **Custom Bins** in **Coverage Estimate**. Valid changes are
 saved per full ODD path in the project's `coverage.json` when you calculate

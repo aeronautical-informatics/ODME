@@ -1,14 +1,16 @@
 package odme.odmeeditor;
 
 import java.awt.*;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Supplier;
 import javax.swing.*;
 import javax.swing.table.*;
 
-/** One solid cell per Coverage Estimate bucket, shaded by its count relative to the row mean. */
+/** Coverage Estimate buckets with a visual guide to local scenario density. */
 final class CoverageMapOverviewPanel extends JPanel {
     static final Color EMPTY = new Color(0xB91C1C);
     static final Color AT_SAMPLE = new Color(0x15803D);
@@ -39,9 +41,11 @@ final class CoverageMapOverviewPanel extends JPanel {
         controls.add(help);
         help.addActionListener(event -> JOptionPane.showMessageDialog(this,
                 "Each row uses the same buckets as Coverage Estimate, with the weakest coverage first.\n"
-                + "Red means empty. Covered buckets shade from yellow for few scenarios to green at\n"
-                + "the row average or more. The average includes empty buckets.\n"
-                + "Numbers show scenarios per bucket when they fit. Hover for the range and count.\n"
+                + "Red means empty. Yellow means few nearby scenarios. Green means as many nearby\n"
+                + "as an even spread would give, or more. Nearby values across bucket edges count too.\n"
+                + "Integer buckets use one colour based on their count relative to the row average.\n"
+                + "Shading is a visual aid only and does not change coverage values.\n"
+                + "Hover over a bucket for its range and scenario count.\n"
                 + "Covered shows occupied buckets / total buckets. Each row measures one parameter.",
                 "All parameters help", JOptionPane.INFORMATION_MESSAGE));
         JTable table = new JTable(model) {
@@ -49,7 +53,7 @@ final class CoverageMapOverviewPanel extends JPanel {
                 int row = rowAtPoint(event.getPoint());
                 int column = columnAtPoint(event.getPoint());
                 if (row < 0 || column < 0) return null;
-                var data = (StructuralCoverageSupport.BinMapRow) getModel().getValueAt(convertRowIndexToModel(row), 2);
+                var data = ((Strip) getModel().getValueAt(convertRowIndexToModel(row), 2)).row;
                 if (convertColumnIndexToModel(column) == 0) return data.definition().pathDisplay();
                 if (convertColumnIndexToModel(column) == 2) {
                     Rectangle cell = getCellRect(row, column, false);
@@ -74,8 +78,8 @@ final class CoverageMapOverviewPanel extends JPanel {
         table.getColumnModel().getColumn(2).setPreferredWidth(520);
         table.getColumnModel().getColumn(3).setPreferredWidth(100);
         table.getColumnModel().getColumn(4).setPreferredWidth(80);
-        table.getColumnModel().getColumn(2).setCellRenderer((t, value, selected, focused, row, col) ->
-                new Strip((StructuralCoverageSupport.BinMapRow) value));
+        // Keep one renderer per model row so scrolling reuses the computed colours.
+        table.getColumnModel().getColumn(2).setCellRenderer((t, value, selected, focused, row, col) -> (Strip) value);
         JPanel header = new JPanel(new BorderLayout());
         header.add(controls, BorderLayout.NORTH);
         header.add(new Legend(), BorderLayout.SOUTH);
@@ -106,7 +110,7 @@ final class CoverageMapOverviewPanel extends JPanel {
                             total += row.bins().size();
                             maxBins = Math.max(maxBins, row.bins().size());
                             model.addRow(new Object[]{d.variableName() + "  ·  " + lastSegment(d.pathDisplay()),
-                                    format(d.min()) + " – " + format(d.max()), row,
+                                    format(d.min()) + " – " + format(d.max()), new Strip(row),
                                     row.coveredBins() + " / " + row.bins().size(), row.sampleCount()});
                         }
                         var map = table.getColumnModel().getColumn(2);
@@ -135,9 +139,10 @@ final class CoverageMapOverviewPanel extends JPanel {
         return String.format(java.util.Locale.US, "%.2f", value);
     }
 
-    static Color colour(int count, double average) {
-        if (count == 0) return EMPTY;
-        double fraction = Math.min(1, count / average);
+    private static Color colour(double ratio) {
+        if (ratio <= 0.25) return FAR;
+        if (ratio >= 1) return AT_SAMPLE;
+        double fraction = (ratio - 0.25) / 0.75;
         return new Color(blend(FAR.getRed(), AT_SAMPLE.getRed(), fraction),
                 blend(FAR.getGreen(), AT_SAMPLE.getGreen(), fraction),
                 blend(FAR.getBlue(), AT_SAMPLE.getBlue(), fraction));
@@ -151,8 +156,7 @@ final class CoverageMapOverviewPanel extends JPanel {
         Legend() {
             super(new FlowLayout(FlowLayout.LEFT, 10, 4));
             add(new JLabel("empty bucket", swatch(EMPTY, EMPTY, 28), JLabel.LEFT));
-            add(new JLabel("covered: few scenarios → average of the row or more", swatch(FAR, AT_SAMPLE, 60), JLabel.LEFT));
-            add(new JLabel("Number = scenarios in the bucket"));
+            add(new JLabel("covered: few scenarios nearby → many scenarios nearby", swatch(FAR, AT_SAMPLE, 60), JLabel.LEFT));
         }
 
         private static Icon swatch(Color left, Color right, int width) {
@@ -172,10 +176,10 @@ final class CoverageMapOverviewPanel extends JPanel {
     static final class Strip extends JComponent {
         private static final int PITCH = 5; // Four pixels of colour plus a light gap.
         private final StructuralCoverageSupport.BinMapRow row;
+        private BufferedImage cached;
 
         Strip(StructuralCoverageSupport.BinMapRow row) {
             this.row = row;
-            setFont(UIManager.getFont("Table.font").deriveFont(11f));
         }
 
         // Preserve the ODD scale and gaps between custom ranges. Reserve space for narrow cells at either end.
@@ -215,33 +219,56 @@ final class CoverageMapOverviewPanel extends JPanel {
         @Override protected void paintComponent(Graphics g) {
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, getWidth(), getHeight());
-            Rectangle[] cells = cells(row, getWidth());
-            double average = java.util.Arrays.stream(row.counts()).average().orElse(0);
-            FontMetrics metrics = g.getFontMetrics();
-            int height = getHeight() - 8;
-            boolean numbers = metrics.getHeight() <= height;
-            int last = cells.length - 1;
-            var bins = row.bins();
-            boolean shortTail = last > 0 && bins.get(last).upper() - bins.get(last).lower()
-                    < bins.get(last - 1).upper() - bins.get(last - 1).lower();
-            int[] widths = new int[cells.length];
-            for (int i = 0; i < cells.length; i++) {
-                widths[i] = metrics.stringWidth(Integer.toString(row.counts()[i]));
-                if (widths[i] + 4 > cells[i].width && !(i == last && shortTail)) {
-                    numbers = false;
-                }
+            if (getWidth() <= 0 || getHeight() <= 8) return;
+            if (cached == null || cached.getWidth() != getWidth()) {
+                cached = render(getWidth());
             }
+            g.drawImage(cached, 0, 4, getWidth(), getHeight() - 8, null);
+        }
+
+        // A single scanline is enough regardless of the row height. Transparent pixels leave light gaps.
+        private BufferedImage render(int width) {
+            BufferedImage image = new BufferedImage(width, 1, BufferedImage.TYPE_INT_ARGB);
+            Rectangle[] cells = cells(row, width);
+            boolean integer = "int".equals(row.definition().type());
+            double average = Arrays.stream(row.counts()).average().orElse(0);
+            double[] values = integer ? new double[0] : row.binValues().stream()
+                    .flatMapToDouble(bucket -> bucket.stream().mapToDouble(Double::doubleValue)).toArray();
+            double min = row.definition().min();
+            double range = row.definition().max() - min;
             for (int i = 0; i < cells.length; i++) {
                 Rectangle cell = cells[i];
-                Color fill = colour(row.counts()[i], average);
-                g.setColor(fill);
-                g.fillRect(cell.x, 4, cell.width, height);
-                if (numbers && widths[i] + 4 <= cell.width) {
-                    g.setColor(fill.getGreen() > 137 ? Color.BLACK : Color.WHITE);
-                    g.drawString(Integer.toString(row.counts()[i]), cell.x + (cell.width - widths[i]) / 2,
-                            (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent());
+                int count = row.counts()[i];
+                int end = Math.min(width, cell.x + cell.width);
+                if (count == 0 || integer) {
+                    int rgb = (count == 0 ? EMPTY : colour(count / average)).getRGB();
+                    for (int x = cell.x; x < end; x++) image.setRGB(x, 0, rgb);
+                    continue;
+                }
+
+                var bin = row.bins().get(i);
+                double span = bin.upper() - bin.lower();
+                double h = Math.max(span / 2, 0.04 * range);
+                for (int x = cell.x; x < end; x++) {
+                    // Evaluate both edges so adjacent buckets share the same position at their border.
+                    double position = bin.lower() + span * (x - cell.x) / (cell.width - 1);
+                    double nearby = 0;
+                    for (double value : values) {
+                        nearby += Math.max(0, 1 - Math.abs(position - value) / h);
+                    }
+                    double area = triangleArea(row.definition().max() - position, h)
+                            - triangleArea(min - position, h);
+                    double expected = values.length * area / range;
+                    image.setRGB(x, 0, colour(expected > 0 ? nearby / expected : 0).getRGB());
                 }
             }
+            return image;
+        }
+
+        // Integral of the unit-height triangle from its centre to an offset, clipped at either tip.
+        private static double triangleArea(double offset, double h) {
+            double length = Math.min(Math.abs(offset), h);
+            return Math.copySign(length * (1 - 0.5 * length / h), offset);
         }
     }
 }
