@@ -63,15 +63,7 @@ public class ScenarioList extends JPanel {
     private JFrame frame;
     private SwingWorker<Void, Void> artifactSyncWorker;
 
-    public void createScenarioListWindow() {
-        if (activeScenarioList != null
-                && activeScenarioList.frame != null
-                && activeScenarioList.frame.isDisplayable()) {
-            activeScenarioList.reloadTableData(false);
-            activeScenarioList.focusScenarioListWindow();
-            return;
-        }
-
+    JToolBar createToolbar() {
 		JToolBar toolBar = new JToolBar();
 		toolBar.setFloatable(false);
 
@@ -80,14 +72,6 @@ public class ScenarioList extends JPanel {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				performAutomaticScenarioGeneration();
-			}
-		});
-
-		JButton cartesianScenarioGenerationBtn = new JButton("Cartesian Scenario Generation");
-		cartesianScenarioGenerationBtn.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				performCartesianScenarioGeneration();
 			}
 		});
 
@@ -124,8 +108,17 @@ public class ScenarioList extends JPanel {
 		});
 
 		toolBar.add(automaticScenarioGenerationBtn);
-		toolBar.addSeparator();
-		toolBar.add(cartesianScenarioGenerationBtn);
+		if (HiddenFunction.CARTESIAN_SCENARIO_GENERATION.isVisible()) {
+			JButton cartesianScenarioGenerationBtn = new JButton("Cartesian Scenario Generation");
+			cartesianScenarioGenerationBtn.addActionListener(new ActionListener() {
+				@Override
+				public void actionPerformed(ActionEvent e) {
+					performCartesianScenarioGeneration();
+				}
+			});
+			toolBar.addSeparator();
+			toolBar.add(cartesianScenarioGenerationBtn);
+		}
 		toolBar.addSeparator();
 		toolBar.add(deleteSelectedBtn);
 		toolBar.addSeparator();
@@ -151,7 +144,19 @@ public class ScenarioList extends JPanel {
                     () -> ScenarioValidation.check(project), this::showValidation);
         });
         toolBar.add(validate);
+        return toolBar;
+    }
 
+    public void createScenarioListWindow() {
+        if (activeScenarioList != null
+                && activeScenarioList.frame != null
+                && activeScenarioList.frame.isDisplayable()) {
+            activeScenarioList.reloadTableData(false);
+            activeScenarioList.focusScenarioListWindow();
+            return;
+        }
+
+        JToolBar toolBar = createToolbar();
         createTable();
         reloadTableData(false);
         

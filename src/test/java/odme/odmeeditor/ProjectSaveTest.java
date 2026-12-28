@@ -151,6 +151,32 @@ class ProjectSaveTest {
     }
 
     @Test
+    void hiddenDistributionSurvivesOpeningAndSavingTheProject() throws Exception {
+        String distribution = "wind,distribution,10,0,20,normalDistribution,10,2";
+        DynamicTree.varMap.put(edit(), distribution);
+        menu.executeMenuAction("Save");
+        assertThat(errors).isEmpty();
+        var loaded = ProjectLoadData.load(project, "Demo");
+        DynamicTree.varMap.clear();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var variables = new Variable();
+            var distributions = new Distribution();
+            var behaviour = new odme.behaviour.Behaviour();
+            new Constraint();
+            var panes = new PanelSplitor().rightPane(variables, distributions, behaviour,
+                    new IntraEntityConstraint(), new InterEntityConstraints(), new javax.swing.JTabbedPane());
+            assertThat(distributions.getParent()).isNull();
+            assertThat(panes.getTopComponent()).isNotNull();
+            JtreeToGraphGeneral.applyLoadedProject(loaded, "Demo");
+        });
+        menu.executeMenuAction("Save");
+        assertThat(errors).isEmpty();
+        var reopened = ProjectLoadData.load(project, "Demo");
+        assertThat(DynamicTree.getMetadataValues(reopened.variables(), new String[]{"Scenario", "Plane"}))
+                .containsExactly("speed,double,110,90,150", distribution);
+    }
+
+    @Test
     void fileSavePersistsEdits() throws Exception {
         edit();
         menu.executeMenuAction("Save");

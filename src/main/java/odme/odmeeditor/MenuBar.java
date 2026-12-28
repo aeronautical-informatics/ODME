@@ -112,6 +112,16 @@ public class MenuBar {
 		return menuBar;
 	}
 
+    private static boolean visibleCommand(String command) {
+        return switch (command) {
+            case "Feedback Loop" -> HiddenFunction.FEEDBACK_LOOP.isVisible();
+            case "Execution" -> HiddenFunction.EXECUTION.isVisible();
+            case "Generate Samples" -> HiddenFunction.GENERATE_SAMPLES.isVisible();
+            case "Import From Cameo" -> HiddenFunction.IMPORT_FROM_CAMEO.isVisible();
+            default -> true;
+        };
+    }
+
 	private void addMenu(String name, int key_event, String[] items, int[] keyevents, String[] keys, String[] images) {
 		JMenu menu = new JMenu(name);
 		menu.setMnemonic(key_event);
@@ -127,6 +137,7 @@ public class MenuBar {
 				continue;
 			}
 
+			if (!visibleCommand(items[i])) continue;
 			JMenuItem menuItem = new JMenuItem(items[i], keyevents[i]);
 			KeyStroke ctrlSKeyStroke = KeyStroke.getKeyStroke(keys[i]);
 			menuItem.setAccelerator(ctrlSKeyStroke);
@@ -156,7 +167,7 @@ public class MenuBar {
 			}
 
 			// Add "Generate Scenario" submenu under "Save Scenario"
-			if ("Save Scenario".equals(items[i])) {
+			if ("Save Scenario".equals(items[i]) && HiddenFunction.GENERATE_SCENARIO_CSV.isVisible()) {
 				JMenu generateScenarioSubMenu = new JMenu("Generate Scenario");
 				JMenuItem csvItem = new JMenuItem("From CSV");
 				csvItem.addActionListener(ev -> openGenerateScenarioWithCsvWindow());
