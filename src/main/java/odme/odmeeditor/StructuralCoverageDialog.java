@@ -33,6 +33,8 @@ import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 final class StructuralCoverageDialog extends JDialog {
 
@@ -118,14 +120,7 @@ final class StructuralCoverageDialog extends JDialog {
         tableScroll.setPreferredSize(new Dimension(980, 420));
         JTabbedPane coverageTabs = new JTabbedPane();
         coverageTabs.addTab("Coverage Estimate", tableScroll);
-        JTabbedPane mapTabs = new JTabbedPane();
-        var overview = new CoverageMapOverviewPanel(context, this::selectionRows);
-        var kernel = new KernelCoverageMapOverviewPanel(context);
-        var single = new ParameterCoverageMapPanel(context);
-        mapTabs.addTab("All parameters", overview);
-        mapTabs.addTab("Advanced: all parameters", kernel);
-        mapTabs.addTab("Advanced: single parameter", single);
-        coverageTabs.addTab("Parameter Coverage Map", mapTabs);
+        var selectMap = addCoverageMap(coverageTabs, context, this::selectionRows);
         pairwise = new PairwiseCoveragePanel(coverage);
         selector.addActionListener(event -> {
             if (parameterTable.isEditing()) parameterTable.getCellEditor().stopCellEditing();
@@ -137,9 +132,7 @@ final class StructuralCoverageDialog extends JDialog {
                     return next.parameterDefinitions().contains(context.parameterDefinitions().get(entry.getIdentifier()));
                 }
             });
-            overview.select(next);
-            kernel.select(next);
-            single.select(next);
+            selectMap.accept(next);
             pairwise.select(selection);
         });
         coverageTabs.addTab("Pairwise Coverage", pairwise);
@@ -168,6 +161,29 @@ final class StructuralCoverageDialog extends JDialog {
 
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         fitToScreen(this, new Dimension(1100, 720));
+    }
+
+    static Consumer<StructuralCoverageSupport.CoverageContext> addCoverageMap(
+            JTabbedPane tabs, StructuralCoverageSupport.CoverageContext context,
+            Supplier<List<StructuralCoverageSupport.ParameterSelectionRow>> settings) {
+        var overview = new CoverageMapOverviewPanel(context, settings);
+        if (!HiddenFunction.ADVANCED_COVERAGE_MAPS.isVisible()) {
+            tabs.addTab("Parameter Coverage Map", overview);
+            return overview::select;
+        }
+
+        var mapTabs = new JTabbedPane();
+        var kernel = new KernelCoverageMapOverviewPanel(context);
+        var single = new ParameterCoverageMapPanel(context);
+        mapTabs.addTab("All parameters", overview);
+        mapTabs.addTab("Advanced: all parameters", kernel);
+        mapTabs.addTab("Advanced: single parameter", single);
+        tabs.addTab("Parameter Coverage Map", mapTabs);
+        return next -> {
+            overview.select(next);
+            kernel.select(next);
+            single.select(next);
+        };
     }
 
     @Override public void dispose() {

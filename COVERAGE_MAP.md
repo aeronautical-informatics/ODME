@@ -28,6 +28,8 @@ saved per full ODD path in the project's `coverage.json` when you calculate
 coverage, calculate all parameters, or close the dialog. The report and its
 **Data Sets** tab use the same widths.
 
+The two advanced views, **Advanced: all parameters** and **Advanced: single parameter**, are currently hidden.
+
 ## Advanced: all parameters
 
 Keep the default bandwidth of **5%** and adequacy target of **1**, then click

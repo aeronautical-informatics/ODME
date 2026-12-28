@@ -85,39 +85,73 @@ class FileExportTest {
     }
 
     @Test
-    void allMenuItemsAreWiredAndOnlyFeedbackIsUnavailable() {
+    void allVisibleMenuItemsAreWiredAndInOrder() {
         var messages = new ArrayList<String>();
         var controller = new MenuController(null, (message, type) -> messages.add(message));
         var original = MenuBar.fileMenuItems;
         try {
             MenuBar.fileMenuItems = new ArrayList<>();
             JMenuBar bar = new MenuBar(null).show();
-            assertThat(bar.getMenu(0).getItem(0).getActionCommand()).isEqualTo("Save");
+            assertThat(bar.getMenuCount()).isEqualTo(9);
+            assertMenu(bar.getMenu(0), "File", "Save", "Save As", "Save as PNG", "|", "Exit");
+            assertMenu(bar.getMenu(1), "Operational Scenarios", "Operational Scenario Editor");
+            assertMenu(bar.getMenu(2), "Domain Modelling", "New Project", "Open", "Import Template", "Save as Template");
+            assertMenu(bar.getMenu(3), "Scenario Modelling", "Save Scenario");
+            assertMenu(bar.getMenu(4), "Behavior Modelling", "Sync Behaviour");
+            assertMenu(bar.getMenu(5), "Operation Design Domain", "Generate OD", "ODD Manager");
+            assertMenu(bar.getMenu(6), "Scenario Manager", "Scenarios List");
+            assertMenu(bar.getMenu(7), "Tools", "Run Python Plugin...");
+            assertMenu(bar.getMenu(8), "Help", "User Manual", "About");
             assertThat(bar.getMenu(0).getItem(0).getAccelerator()).isEqualTo(KeyStroke.getKeyStroke("control S"));
             for (int i = 0; i < bar.getMenuCount(); i++) {
-                checkMenu(bar.getMenu(i), controller);
+                JMenu menu = bar.getMenu(i);
+                for (int j = 0; j < menu.getItemCount(); j++) {
+                    var item = menu.getItem(j);
+                    if (item == null) continue;
+                    String command = item.getActionCommand();
+                    assertThat(item.getAccelerator()).isNotEqualTo(KeyStroke.getKeyStroke("control C"));
+                    assertThat(item.getActionListeners()).as(command).isNotEmpty();
+                    assertThat(controller.actionFor(command)).as(command).isNotNull();
+                }
             }
+            assertThat(MenuBar.fileMenuItems).extracting(item -> item.getText())
+                    .containsExactly("New Project", "Open", "Import Template", "Save as Template",
+                            "Save Scenario", "Scenarios List");
             controller.executeMenuAction("Unknown");
-            assertThat(messages).containsExactly("Feedback Loop is not available yet.", "Unknown is not available yet.");
+            assertThat(messages).containsExactly("Unknown is not available yet.");
         } finally {
             MenuBar.fileMenuItems = original;
         }
     }
 
-    private void checkMenu(JMenu menu, MenuController controller) {
+    private static void assertMenu(JMenu menu, String title, String... expected) {
+        assertThat(menu.getText().trim()).isEqualTo(title);
+        var entries = new ArrayList<String>();
         for (int i = 0; i < menu.getItemCount(); i++) {
             var item = menu.getItem(i);
-            if (item instanceof JMenu subMenu) {
-                checkMenu(subMenu, controller);
-            } else if (item != null) {
-                String command = item.getActionCommand();
-                assertThat(item.getActionListeners()).as(command).isNotEmpty();
-                if ("Feedback Loop".equals(command)) {
-                    controller.executeMenuAction(command);
-                } else if (!"From CSV".equals(command) && !"Generate Samples".equals(command)) {
-                    assertThat(controller.actionFor(command)).as(command).isNotNull();
-                }
-            }
+            entries.add(item == null ? "|" : item.getText());
+        }
+        assertThat(entries).as(title).containsExactly(expected);
+    }
+
+    @Test
+    void restoredCommandsKeepOriginalPositionsAndShortcuts() {
+        var original = MenuBar.fileMenuItems;
+        try {
+            MenuBar.fileMenuItems = new ArrayList<>();
+            HiddenFunction.IMPORT_FROM_CAMEO.showForTest(() -> {
+                JMenu domain = new MenuBar(null).show().getMenu(2);
+                assertMenu(domain, "Domain Modelling", "New Project", "Open", "Import Template",
+                        "Save as Template", "Import From Cameo");
+                assertThat(domain.getItem(4).getAccelerator()).isEqualTo(KeyStroke.getKeyStroke("control C"));
+            });
+            HiddenFunction.GENERATE_SCENARIO_CSV.showForTest(() -> {
+                JMenu scenarios = new MenuBar(null).show().getMenu(3);
+                assertMenu(scenarios, "Scenario Modelling", "Generate Scenario", "Save Scenario");
+                assertMenu((JMenu) scenarios.getItem(0), "Generate Scenario", "From CSV");
+            });
+        } finally {
+            MenuBar.fileMenuItems = original;
         }
     }
 }

@@ -63,14 +63,24 @@ public class PanelSplitor {
         graphtree   = createSpliPane(JSplitPane.HORIZONTAL_SPLIT, projectPane, grapConsole, 200);
         graphtreeFunc();
 
-        JSplitPane varDist      = createSpliPane(JSplitPane.VERTICAL_SPLIT, scenarioVariable, scenarioDistribution, 120);
-        JSplitPane varDistBeh   = createSpliPane(JSplitPane.VERTICAL_SPLIT, varDist, scenarioBehaviour, 250);
-        JSplitPane withIntra    = createSpliPane(JSplitPane.VERTICAL_SPLIT, varDistBeh, scenarioIntraEntity, 380);
-        variableAndCOnstraint   = createSpliPane(JSplitPane.VERTICAL_SPLIT, withIntra, scenarioInterEntity, 500);
-        xml          = createSpliPane(JSplitPane.VERTICAL_SPLIT, variableAndCOnstraint, tabbedPane, 620);
+        xml = rightPane(scenarioVariable, scenarioDistribution, scenarioBehaviour,
+                scenarioIntraEntity, scenarioInterEntity, tabbedPane);
         graphVariable = createSpliPane(JSplitPane.HORIZONTAL_SPLIT, graphtree, xml, 1400);
 
         return graphVariable;
+    }
+
+    JSplitPane rightPane(Component variables, Component distribution, Component behaviour,
+                         Component intra, Component inter, JTabbedPane tabs) {
+        // Keep the distribution model available for project and mode changes, but omit its entire split.
+        boolean showDistribution = HiddenFunction.DISTRIBUTION_TABLE.isVisible();
+        Component first = showDistribution
+                ? createSpliPane(JSplitPane.VERTICAL_SPLIT, variables, distribution, 120)
+                : variables;
+        var withBehaviour = createSpliPane(JSplitPane.VERTICAL_SPLIT, first, behaviour, showDistribution ? 250 : 140);
+        var withIntra = createSpliPane(JSplitPane.VERTICAL_SPLIT, withBehaviour, intra, showDistribution ? 380 : 280);
+        var withInter = createSpliPane(JSplitPane.VERTICAL_SPLIT, withIntra, inter, showDistribution ? 500 : 420);
+        return createSpliPane(JSplitPane.VERTICAL_SPLIT, withInter, tabs, showDistribution ? 620 : 560);
     }
 
     private void graphtreeFunc() {

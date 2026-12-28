@@ -161,7 +161,7 @@ public class ODDManager extends JPanel{
 		if (mode.equals("ODD Manager")) {
 			initExportXmlBtn();
 			initExportYamlBtn();
-			initLhsBtn();
+			if (HiddenFunction.GENERATE_LHS_TEST_CASES.isVisible()) initLhsBtn();
 			initDeleteBtn();
 		}
 		btnsPanel.setLayout(new FlowLayout(FlowLayout.LEFT));
