@@ -49,7 +49,7 @@ record PairExclusions(Map<Key, String> reasons, List<String> warnings) {
         return new Key(first, second);
     }
 
-    private static ObjectNode read(Path project) throws IOException {
+    static ObjectNode read(Path project) throws IOException {
         Path file = project.resolve("coverage.json");
         if (Files.notExists(file)) return JSON.createObjectNode();
         JsonNode node;
@@ -121,6 +121,11 @@ record PairExclusions(Map<Key, String> reasons, List<String> warnings) {
             existing.put("reason", reason);
         }
 
+        write(project, root);
+        return parse(root);
+    }
+
+    static void write(Path project, ObjectNode root) throws IOException {
         Path temp = Files.createTempFile(project, "coverage-", ".tmp");
         try {
             JSON.writerWithDefaultPrettyPrinter().writeValue(temp.toFile(), root);
@@ -128,6 +133,5 @@ record PairExclusions(Map<Key, String> reasons, List<String> warnings) {
         } finally {
             Files.deleteIfExists(temp);
         }
-        return parse(root);
     }
 }

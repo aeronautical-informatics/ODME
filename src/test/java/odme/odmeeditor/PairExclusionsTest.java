@@ -10,7 +10,11 @@ import odme.sampling.PairwiseCoverage.Variable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
@@ -37,6 +41,81 @@ class PairExclusionsTest {
                 Map.of("A", 1d, "B", 1d, "C", 0d), Map.of("A", 1d, "B", 1d, "C", 1d));
         return PairwiseCoverage.calculate(List.of(new Combination(
                 List.of(axis("A"), axis("B"), axis("C")), List.of(), samples)), 10, 0);
+    }
+
+    @Test
+    void fullHeightShowsTwelveRowsAndExclusionNeedsNoSelection() throws Exception {
+        Files.writeString(project.resolve("Demo.xml"), "<Root><A> </A></Root>");
+        var context = new StructuralCoverageSupport.CoverageContext("Demo", project, List.of(), List.of(), List.of());
+        var coverage = DatasetCoverage.load(context);
+        var axes = java.util.stream.IntStream.range(0, 14).mapToObj(i -> axis("P" + i)).toList();
+        var result = PairwiseCoverage.calculate(List.of(new Combination(axes, List.of(), List.of())), 10, 0);
+        var view = new PairwiseView(result, PairExclusions.load(project));
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new PairwiseCoveragePanel(coverage);
+            var split = (JSplitPane) region(panel, BorderLayout.CENTER);
+            var top = (JPanel) split.getTopComponent();
+            var scroll = (JScrollPane) region(top, BorderLayout.CENTER);
+            var table = (JTable) scroll.getViewport().getView();
+            scroll.setColumnHeaderView(table.getTableHeader());
+            panel.setSize(1240, 700);
+            panel.doLayout();
+            panel.display(view);
+            split.doLayout();
+            top.doLayout();
+            scroll.doLayout();
+            assertThat(((JLabel) region(top, BorderLayout.NORTH)).getText()).isEqualTo("91 pairs, weakest first");
+            assertThat(scroll.getViewport().getHeight()).isGreaterThanOrEqualTo(12 * table.getRowHeight());
+            table.clearSelection();
+            var controls = (JPanel) region((JPanel) region(panel, BorderLayout.NORTH), BorderLayout.NORTH);
+            assertThat(java.util.Arrays.stream(controls.getComponents())
+                    .anyMatch(c -> c instanceof JButton b && b.getText().startsWith("Exclude pair") && b.isEnabled()))
+                    .isTrue();
+            var form = new ExcludedPairsPanel.Form(view, null, null, null);
+            assertThat(form.first.getItemCount()).isEqualTo(14);
+            assertThat(form.second.getItemCount()).isEqualTo(13);
+        });
+    }
+
+    private static java.awt.Component region(JPanel panel, String position) {
+        return ((BorderLayout) panel.getLayout()).getLayoutComponent(position);
+    }
+
+    @Test
+    void chooseAnyPairAndRejectReversedDuplicates() throws Exception {
+        var all = result();
+        var view = new PairwiseView(all, PairExclusions.exclude(project, AB, "Reviewed"));
+        var selected = view.counted().pairs().get(0);
+        SwingUtilities.invokeAndWait(() -> {
+            var form = new ExcludedPairsPanel.Form(view, selected, null, null);
+            assertThat(form.first.getItemCount()).isEqualTo(all.parameters().size());
+            assertThat(form.first.getSelectedItem()).isEqualTo(selected.first().path());
+            assertThat(form.second.getSelectedItem()).isEqualTo(selected.second().path());
+            assertThat(form.ok.isEnabled()).isFalse();
+            form.reason.setText("   ");
+            assertThat(form.ok.isEnabled()).isFalse();
+            form.reason.setText("Outside scope");
+            assertThat(form.ok.isEnabled()).isTrue();
+            form.first.setSelectedItem("Root/B");
+            assertThat(form.second.getItemCount()).isEqualTo(2);
+            for (int i = 0; i < 2; i++) assertThat(form.second.getItemAt(i)).isNotEqualTo("Root/B");
+            form.second.setSelectedItem("Root/A");
+            assertThat(form.key()).isEqualTo(AB);
+            assertThat(form.warning.getText()).contains("already excluded");
+            assertThat(form.ok.isEnabled()).isFalse();
+            form.second.setSelectedItem("Root/C");
+            assertThat(form.ok.isEnabled()).isTrue();
+            assertThat(form.second.getToolTipText()).isEqualTo("Root/C");
+            assertThat(form.key()).isEqualTo(new Key("Root/C", "Root/B"));
+            var edit = new ExcludedPairsPanel.Form(view, null, AB, "Reviewed");
+            assertThat(edit.key()).isEqualTo(AB);
+            assertThat(edit.ok.getText()).isEqualTo("Save");
+            assertThat(edit.ok.isEnabled()).isTrue();
+            var unselected = new ExcludedPairsPanel.Form(view, null, null, null);
+            assertThat(unselected.key()).isNotNull();
+        });
+        var labels = PairwiseView.parameterLabels(List.of("A/Sky/height", "B/Sky/height"));
+        assertThat(labels.values()).doesNotHaveDuplicates();
     }
 
     @Test

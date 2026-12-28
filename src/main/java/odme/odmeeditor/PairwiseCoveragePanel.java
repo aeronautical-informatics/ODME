@@ -39,6 +39,7 @@ final class PairwiseCoveragePanel extends JPanel {
     private DatasetCoverage.Selection selection;
     private final JSpinner buckets = new JSpinner(new SpinnerNumberModel(10, 2, 20, 1));
     private final JLabel summary = new JLabel();
+    private final JLabel pairCount = new JLabel();
     private final PairTable pairs = new PairTable();
     private final JButton exclude = new JButton("Exclude pair…");
     private final JPanel pairList = new JPanel(new BorderLayout());
@@ -190,10 +191,7 @@ final class PairwiseCoveragePanel extends JPanel {
         JButton calculate = new JButton("Calculate");
         controls.add(calculate);
         controls.add(exclude);
-        exclude.addActionListener(e -> {
-            Pair pair = selectedPair();
-            if (pair != null) change(PairExclusions.Key.of(pair), null, false);
-        });
+        exclude.addActionListener(e -> change(null, null, false));
         JPanel header = new JPanel(new BorderLayout());
         header.add(controls, BorderLayout.NORTH);
         header.add(summary, BorderLayout.CENTER);
@@ -201,14 +199,14 @@ final class PairwiseCoveragePanel extends JPanel {
         pairs.getSelectionModel().addListSelectionListener(e -> {
             if (e.getValueIsAdjusting()) return;
             Pair pair = selectedPair();
-            exclude.setEnabled(pair != null && cached.reason(pair).isEmpty());
             if (pair != null) showPair(pair);
         });
+        pairList.add(pairCount, BorderLayout.NORTH);
+        pairs.setPreferredScrollableViewportSize(new java.awt.Dimension(960, 12 * pairs.getRowHeight()));
         pairList.add(new JScrollPane(pairs), BorderLayout.CENTER);
+        detail.setMinimumSize(new java.awt.Dimension(0, 130));
         split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, pairList, detail);
-        split.setResizeWeight(0.42);
-        split.setDividerLocation(170);
-        split.setPreferredSize(new java.awt.Dimension(960, 380));
+        split.setPreferredSize(new java.awt.Dimension(960, 620));
         add(split, BorderLayout.CENTER);
         add(new JLabel("Unreachable by constraint means that no valid point was found in at least 10,000 tries per cell."),
                 BorderLayout.SOUTH);
@@ -250,6 +248,7 @@ final class PairwiseCoveragePanel extends JPanel {
 
     private void clear() {
         cached = null;
+        pairCount.setText(" ");
         exclude.setEnabled(false);
         summary.setText("Calculate to compare every pair of ODD parameters.");
         pairs.showRows(new Pairs(new Result(List.of(), List.of(), 0)));
@@ -272,9 +271,10 @@ final class PairwiseCoveragePanel extends JPanel {
             if (remove) {
                 settings = PairExclusions.remove(project, key);
             } else {
-                String reason = ExcludedPairsPanel.askReason(this, key, previous);
-                if (reason == null) return;
-                settings = previous == null ? PairExclusions.exclude(project, key, reason)
+                var form = new ExcludedPairsPanel.Form(cached, selectedPair(), key, previous);
+                if (!form.show(this)) return;
+                String reason = form.reason.getText();
+                settings = key == null ? PairExclusions.exclude(project, form.key(), reason)
                         : PairExclusions.edit(project, key, reason);
             }
             display(coverage.pairwise(selection, (Integer) buckets.getValue(), settings));
@@ -294,7 +294,10 @@ final class PairwiseCoveragePanel extends JPanel {
                     item -> change(item.key(), item.reason(), true));
             pairList.add(exclusions, BorderLayout.SOUTH);
         }
-        split.setDividerLocation(entries.isEmpty() ? 170 : 260);
+        // Include the table header and exclusions without taking the grid's last scrollable rows.
+        int wanted = pairList.getPreferredSize().height + split.getInsets().top;
+        int available = split.getHeight() - split.getDividerSize() - detail.getMinimumSize().height;
+        split.setDividerLocation(available > 0 ? Math.min(wanted, available) : wanted);
         pairList.revalidate();
         pairList.repaint();
     }
@@ -312,6 +315,9 @@ final class PairwiseCoveragePanel extends JPanel {
         Pair selected = selectedPair();
         pairs.clearSelection();
         cached = view;
+        exclude.setEnabled(view.all().parameters().size() >= 2);
+        int count = view.ordered().size();
+        pairCount.setText(count + (count == 1 ? " pair" : " pairs") + ", weakest first");
         summary.setText(summaryText(view));
         pairs.showRows(new Pairs(view, false));
         showExclusions(view.exclusions());
@@ -374,7 +380,8 @@ final class PairwiseCoveragePanel extends JPanel {
             column.setPreferredWidth(Math.max(width, 70));
         }
         detail.add(new JScrollPane(grid), BorderLayout.CENTER);
-        detail.add(new JLabel("Green = covered (darker for more scenarios)     Red = gap     Grey hatching = unreachable"),
+        detail.add(new JLabel("Green = covered (darker for more scenarios)     Red = gap     Grey hatching = unreachable"
+                + "     Number = scenarios in this cell"),
                 BorderLayout.SOUTH);
         detail.revalidate();
         detail.repaint();

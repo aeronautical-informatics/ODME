@@ -210,16 +210,106 @@ class StructuralCoverageSupportTest {
         assertEquals(4, row.sampleCount());
     }
 
-    @Test
-    void binCoverageMap_colours_emptyRed_sampleGreen_farYellow() {
-        CoverageBin bin = new CoverageBin(0, 10, false);
+    private static StructuralCoverageSupport.BinMapRow continuousRow(double size, List<Double> values) {
+        var definition = new ParameterDefinition("x", "Root", "x", "double", 0, 1, Set.of());
+        var bins = buildUniformBins(0, 1, size);
+        var samples = bins.stream().map(bin -> values.stream()
+                .filter(value -> bin.matchesAny(List.of(value))).toList()).toList();
+        return new StructuralCoverageSupport.BinMapRow(definition, bins,
+                samples.stream().mapToInt(List::size).toArray(), samples, values.size());
+    }
 
-        assertEquals(CoverageMapOverviewPanel.EMPTY, CoverageMapOverviewPanel.colourAt(5, bin, List.of()));
-        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE, CoverageMapOverviewPanel.colourAt(2, bin, List.of(2.0)));
-        assertEquals(CoverageMapOverviewPanel.FAR, CoverageMapOverviewPanel.colourAt(7, bin, List.of(2.0)));
-        assertEquals(CoverageMapOverviewPanel.FAR, CoverageMapOverviewPanel.colourAt(9.9, bin, List.of(2.0)));
-        CoverageBin unit = new CoverageBin(1, 2, false);
-        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE, CoverageMapOverviewPanel.colourAt(1.9, unit, List.of(1.0), true));
+    @Test
+    void continuousShadingChangesGraduallyAcrossAWideBucket() {
+        var row = continuousRow(1, List.of(0.1, 0.2, 0.3, 0.4));
+        var image = paintBinMap(row);
+        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(100, 20));
+        assertEquals(CoverageMapOverviewPanel.FAR.getRGB(), image.getRGB(1040, 20));
+        int previous = new Color(image.getRGB(100, 20)).getRed();
+        for (int x = 101; x <= 1040; x++) {
+            int red = new Color(image.getRGB(x, 20)).getRed();
+            assertTrue(Math.abs(red - previous) <= 2, "Abrupt colour change at " + x);
+            previous = red;
+        }
+    }
+
+    @Test
+    void evenSpreadIsGreenToBothEndsWithNoTextOrSampleMarks() {
+        var values = IntStream.range(0, 900).mapToObj(i -> (i + 0.5) / 900).toList();
+        var row = continuousRow(0.2, values);
+        var image = paintBinMap(row);
+        for (var cell : CoverageMapOverviewPanel.Strip.cells(row, 1108)) {
+            for (int x = cell.x; x < cell.x + cell.width; x++) {
+                for (int y = 4; y < 36; y++) {
+                    assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(x, y));
+                }
+            }
+        }
+        assertTrue(CoverageMapOverviewPanel.Strip.tooltip(row, 1108, 100).contains("180 scenarios"));
+        assertArrayEquals(new int[]{180, 180, 180, 180, 180}, row.counts());
+        assertEquals(1.0, row.coveredFraction());
+    }
+
+    @Test
+    void adjacentBucketsShareSupportAndKeepALightGap() {
+        var row = continuousRow(0.5, List.of(0.05, 0.35, 0.65, 0.95));
+        var cells = CoverageMapOverviewPanel.Strip.cells(row, 1108);
+        var image = paintBinMap(row);
+        int right = cells[1].x;
+        // The two nearby values each contribute 0.4. The expected support at the edge is 1.
+        assertEquals(new Color(82, 148, 50).getRGB(), image.getRGB(right, 20));
+        assertEquals(image.getRGB(right - 2, 20), image.getRGB(right, 20));
+        assertEquals(Color.WHITE.getRGB(), image.getRGB(right - 1, 20));
+    }
+
+    @Test
+    void narrowBucketsUseAtLeastFourPercentOfTheRange() {
+        var row = continuousRow(0.01, List.of(0.101, 0.134));
+        var image = paintBinMap(row);
+        var cell = CoverageMapOverviewPanel.Strip.cells(row, 1108)[10];
+        // At 0.11 the sample at 0.101 is farther away than half a bucket.
+        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(cell.x + cell.width - 1, 20));
+    }
+
+    @Test
+    void narrowEmptyBucketStaysRedBetweenClusters() {
+        var definition = new ParameterDefinition("x", "Root", "x", "double", 0, 1, Set.of());
+        var bins = List.of(new CoverageBin(0, 0.5, false), new CoverageBin(0.5, 0.501, false),
+                new CoverageBin(0.501, 1, true));
+        var row = new StructuralCoverageSupport.BinMapRow(definition, bins, new int[]{450, 0, 450},
+                List.of(java.util.Collections.nCopies(450, 0.499), List.of(),
+                        java.util.Collections.nCopies(450, 0.502)), 900);
+        var image = paintBinMap(row);
+        var cell = CoverageMapOverviewPanel.Strip.cells(row, 1108)[1];
+        assertTrue(cell.width >= 4);
+        for (int x = cell.x; x < cell.x + cell.width; x++) {
+            for (int y = 4; y < 36; y++) assertEquals(CoverageMapOverviewPanel.EMPTY.getRGB(), image.getRGB(x, y));
+        }
+    }
+
+    @Test
+    void integerBucketsUseRowMeanWithTheSameColourThresholds() {
+        var definition = new ParameterDefinition("x", "Root", "x", "int", 0, 3, Set.of());
+        var bins = IntStream.range(0, 4).mapToObj(i -> new CoverageBin(i, i, true)).toList();
+        var row = new StructuralCoverageSupport.BinMapRow(definition, bins, new int[]{0, 1, 2, 13}, List.of(), 16);
+        var image = paintBinMap(row);
+        var cells = CoverageMapOverviewPanel.Strip.cells(row, 1108);
+        var expected = List.of(CoverageMapOverviewPanel.EMPTY, CoverageMapOverviewPanel.FAR,
+                new Color(174, 179, 34), CoverageMapOverviewPanel.AT_SAMPLE);
+        for (int i = 0; i < cells.length; i++) {
+            for (int x = cells[i].x; x < cells[i].x + cells[i].width; x++) {
+                assertEquals(expected.get(i).getRGB(), image.getRGB(x, 20));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1280,720", "1536,864", "1920,1080"})
+    void dialogLeavesRoomForTaskbarAndMargin(int width, int height) {
+        var usable = new java.awt.Dimension(width, height - 48);
+        var result = StructuralCoverageDialog.boundedSize(new java.awt.Dimension(1482, 1100), usable);
+        assertEquals(Math.min(1482, width - 24), result.width);
+        assertEquals(Math.min(1100, height - 72), result.height);
     }
 
     @ParameterizedTest
@@ -253,6 +343,11 @@ class StructuralCoverageSupportTest {
                 StructuralCoverageSupport.analyzeBinCoverageMaps(context, selections);
 
         assertEquals(2, rows.size());
+        for (var row : rows) {
+            int[] before = row.counts().clone();
+            paintBinMap(row);
+            assertArrayEquals(before, row.counts());
+        }
         assertEquals(customBins.isEmpty() ? 15 : 14, report.totalParameterBins());
         assertEquals(customBins.isEmpty() ? 6 : 5, report.coveredParameterBins());
         assertEquals(report.totalParameterBins(), rows.stream().mapToInt(row -> row.bins().size()).sum());
@@ -315,12 +410,12 @@ class StructuralCoverageSupportTest {
         assertEquals(report.coveredParameterBins(), rows.stream().mapToInt(row -> row.coveredBins()).sum());
         assertTrue(rows.get(0).emptyBinLabels().contains("[10]"));
         BufferedImage image = paintBinMap(rows.get(0));
-        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(954, 20));
-        assertEquals(CoverageMapOverviewPanel.EMPTY.getRGB(), image.getRGB(1054, 20));
+        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(954, 9));
+        assertEquals(CoverageMapOverviewPanel.EMPTY.getRGB(), image.getRGB(1054, 9));
     }
 
     @Test
-    void binCoverageMap_threeIntegerUnitsFadeAcrossTheBin(@TempDir Path directory) throws IOException {
+    void binCoverageMap_threeIntegerUnitsHaveOneColour(@TempDir Path directory) throws IOException {
         var context = writeIntegerScenarios(directory, 2, 9);
         var selections = integerSelection("3", "");
         var row = StructuralCoverageSupport.analyzeBinCoverageMaps(context, selections).get(0);
@@ -330,10 +425,9 @@ class StructuralCoverageSupportTest {
         var report = StructuralCoverageSupport.analyze(context, selections);
         assertEquals("[0 - 2]; [9 - 10]", report.parameterResults().get(0).coveredBinLabels());
         BufferedImage image = paintBinMap(row);
-        assertEquals(CoverageMapOverviewPanel.FAR.getRGB(), image.getRGB(54, 20));
-        assertNotEquals(image.getRGB(54, 20), image.getRGB(154, 20));
-        assertNotEquals(image.getRGB(154, 20), image.getRGB(254, 20));
-        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(254, 20));
+        for (int x = 4; x < 303; x++) {
+            assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(x, 9));
+        }
     }
 
     @Test
@@ -343,6 +437,7 @@ class StructuralCoverageSupportTest {
         StructuralCoverageSupport.BinMapRow row =
                 StructuralCoverageSupport.analyzeBinCoverageMaps(context, List.of(selection)).get(0);
 
+        assertEquals("[1] · 1 scenario", CoverageMapOverviewPanel.Strip.tooltip(row, 1108, 154));
         assertEquals(2, row.coveredBins());
         assertArrayEquals(new int[]{0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0}, row.counts());
         BufferedImage image = paintBinMap(row);
@@ -355,14 +450,6 @@ class StructuralCoverageSupportTest {
     }
 
     @Test
-    void binCoverageMap_integerUnitColourIsConstantBetweenSamples() {
-        CoverageBin bin = new CoverageBin(0, 5, false);
-
-        assertEquals(CoverageMapOverviewPanel.colourAt(2.1, bin, List.of(1.0), true),
-                CoverageMapOverviewPanel.colourAt(2.9, bin, List.of(1.0), true));
-    }
-
-    @Test
     void binCoverageMap_integerSingletonAndMaximumAreVisible(@TempDir Path directory) throws IOException {
         CoverageContext context = writeIntegerScenarios(directory, 5, 10);
         ParameterSelectionRow selection = new ParameterSelectionRow(
@@ -372,8 +459,8 @@ class StructuralCoverageSupportTest {
 
         assertArrayEquals(new int[]{0, 1, 1}, row.counts());
         BufferedImage image = paintBinMap(row);
-        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(554, 20));
-        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(1054, 20));
+        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(554, 9));
+        assertEquals(CoverageMapOverviewPanel.AT_SAMPLE.getRGB(), image.getRGB(1054, 9));
     }
 
     private static BufferedImage paintBinMap(StructuralCoverageSupport.BinMapRow row) {
