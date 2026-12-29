@@ -38,7 +38,7 @@ Each one has a behavior tree in `BehaviorTrees/` and one reference scenario. Fiv
 
 1. In ODME, choose **Domain Modelling > Open** and select this folder. To keep the original, work on a copy.
 2. Open **Operational Scenarios > Operational Scenario Editor** and look at the four tabs.
-3. Open **Scenario Manager > Scenarios List** and click **Automatic Scenario Generation**. Set one sample per combination, enter a seed, for example 42, and choose **Resample** under **Advanced**. You get 225 scenarios.
+3. Switch to **Scenario Modelling** with the button at the bottom right. Open **Scenario Manager > Scenarios List** and click **Automatic Scenario Generation**. Set one sample per combination, enter a seed, for example 42, and choose **Resample** under **Advanced**. You get 225 scenarios.
 4. Click **Estimate Coverage**. The bucket widths are already set in `coverage.json`.
 
 ## From scenarios to images
