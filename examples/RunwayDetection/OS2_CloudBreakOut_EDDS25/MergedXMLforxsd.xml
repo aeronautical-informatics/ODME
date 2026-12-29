@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><entity xmlns:vc="http://www.w3.org/2007/XMLSchema-versioning" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="RunwayDetectionOperation" xsi:noNamespaceSchemaLocation="ses.xsd">
+<aspect name="operationDec">
+<entity name="Ownship">
+<var default="5556.0" lower="5556" name="AlongTrackDistanceM" type="double" upper="5556"/>
+<var default="3.0" lower="3" name="VerticalPathAngleDeg" type="double" upper="3"/>
+<var default="0.0" lower="0" name="LateralPathAngleDeg" type="double" upper="0"/>
+<var default="0.0" lower="0" name="YawDeg" type="double" upper="0"/>
+<var default="-3.0" lower="-3" name="PitchDeg" type="double" upper="-3"/>
+<var default="0.0" lower="0" name="RollDeg" type="double" upper="0"/>
+<entity name="ILS_CAT_I"/>
+</entity>
+<entity name="Camera">
+<var default="1920" lower="1920" name="ImageWidthPx" type="int" upper="1920"/>
+<var default="1080" lower="1080" name="ImageHeightPx" type="int" upper="1080"/>
+<var default="40.0" lower="40" name="VerticalFovDeg" type="double" upper="40"/>
+<var default="0.0" lower="0" name="MountPitchDeg" type="double" upper="0"/>
+</entity>
+<entity name="Runway">
+<entity name="EDDS_RWY25">
+<var default="EDDS" lower="EDDS" name="IcaoCode" type="string" upper="EDDS"/>
+<var default="25" lower="25" name="RunwayDesignator" type="string" upper="25"/>
+<var default="48.694" lower="48.694" name="LandingThresholdLatDeg" type="double" upper="48.694"/>
+<var default="9.24383333" lower="9.24383333" name="LandingThresholdLonDeg" type="double" upper="9.24383333"/>
+<var default="48.68574812" lower="48.68574812" name="OppositeThresholdLatDeg" type="double" upper="48.68574812"/>
+<var default="9.20001136" lower="9.20001136" name="OppositeThresholdLonDeg" type="double" upper="9.20001136"/>
+<var default="254.095559" lower="254.095559" name="LandingCourseTrueDeg" type="double" upper="254.095559"/>
+<var default="3345.0" lower="3345" name="RunwayLengthM" type="double" upper="3345"/>
+<var default="45.0" lower="45" name="RunwayWidthM" type="double" upper="45"/>
+<var default="389.0" lower="389" name="SurfaceElevationM" type="double" upper="389"/>
+<var default="0.0" lower="0" name="ThresholdDisplacementM" type="double" upper="0"/>
+<var default="150.0" lower="150" name="AimPointInsideThresholdM" type="double" upper="150"/>
+<var default="0" lower="0" name="HasParallelRunway" type="int" upper="0"/>
+</entity>
+</entity>
+<entity name="Environment">
+<aspect name="environmentDec">
+<entity name="Lighting">
+<var default="20.0" lower="20" name="SunRelativeAzimuthDeg" type="double" upper="20"/>
+<entity name="Day_LightsOn">
+<var default="20.0" lower="20" name="SunElevationDeg" type="double" upper="20"/>
+<var default="1" lower="1" name="RunwayLightsOn" type="int" upper="1"/>
+</entity>
+</entity>
+<entity name="Sky">
+<var default="600.0" lower="600" name="CloudBaseFt" type="double" upper="600"/>
+<entity name="Overcast_Rain">
+<var default="8" lower="8" name="CloudCoverOkta" type="int" upper="8"/>
+<var default="1" lower="1" name="PrecipitationClass" type="int" upper="1"/>
+<var default="1" lower="1" name="LowCloudLayer" type="int" upper="1"/>
+</entity>
+</entity>
+<entity name="Visibility">
+<var default="6000.0" lower="6000" name="VisibilityM" type="double" upper="6000"/>
+</entity>
+</aspect>
+</entity>
+</aspect>
+<behaviour name="B2_CloudBreakOut"><root main_tree_to_execute="B2_CloudBreakOut">
+  <BehaviourTree ID="B2_CloudBreakOut">
+    <Sequence>
+      <Action Attributes="startDistanceM=5556;endHeightFt=CloudBaseFt;speedKt=140;expectedLabel=notVisible" name="descendOnGlidePath"/>
+      <Decorator condition="HeightAboveRunwayFt &lt;= CloudBaseFt">
+        <Action Attributes="endHeightFt=200;speedKt=140;expectedLabel=runway" name="descendOnGlidePath"/>
+      </Decorator>
+    </Sequence>
+  </BehaviourTree>
+</root></behaviour><operationalScenario category="Nominal" id="OS-2" risk="High" status="Draft"><name>Cloud break-out</name><description>The aircraft starts in a low cloud layer in rain. The runway appears when the aircraft descends below the cloud base.</description><purpose>"Not visible" while in cloud, and fast detection after break-out.</purpose><startConditions><condition basis="Given" name="Distance" parameter="RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM" value="5,556 m (3 NM)"/><condition basis="Given" name="Runway" parameter="RunwayDetectionOperation/operationDec/Runway/runwaySpec" value="EDDS 25 or LSZH 14"/><condition basis="Given" name="Light" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec" value="Day, lights on"/><condition basis="Given" name="Sky" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/skySpec" value="Broken or overcast, rain"/><condition basis="Given" name="Cloud base" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/CloudBaseFt" value="300–800 ft"/><condition basis="Given" name="Path angle" parameter="RunwayDetectionOperation/operationDec/Ownship/VerticalPathAngleDeg" value="2.8–3.2°"/><condition basis="Given" name="Visibility" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM" value="6,000–10,000 m"/></startConditions><startOutsideOdd>The aircraft starts above the cloud base, in cloud. This is outside constraint C3.</startOutsideOdd><events><event number="1"><trigger>Start</trigger><action>Descend on the glide path, in cloud</action><expectedOutput>Not visible</expectedOutput></event><event number="2"><trigger>Height ≤ cloud base</trigger><action>Aircraft leaves the cloud</action><expectedOutput>Runway by the 2nd image</expectedOutput></event><event number="3"><trigger>After break-out</trigger><action>Descend to 200 ft</action><expectedOutput>Runway in every frame</expectedOutput></event></events><behaviorTree name="B2_CloudBreakOut"/><requirementRef id="R1"/><requirementRef id="R2"/></operationalScenario><requirement id="R1" status="Draft" type="Functional" verification="Test"><name>Detect the runway</name><text>The runway detection function shall detect the landing runway and its four corners from 3 NM to the decision height whenever the runway is visible to the camera.</text><criterion>Detected in at least 95 % of the images where the runway is visible; never missed in more than 2 images in a row.</criterion><rationale>Basic function of the ILS cross-check.</rationale><scenarioRef id="OS-2"/></requirement><requirement id="R2" status="Draft" type="Functional" verification="Test"><name>Report "not visible"</name><text>The function shall report "not visible" while the runway cannot be seen, and shall detect it again after it becomes visible.</text><criterion>Detected at the latest in the 2nd image after the runway becomes visible.</criterion><rationale>The crew must know when the cross-check is not available, and when it is back.</rationale><scenarioRef id="OS-2"/></requirement></entity>

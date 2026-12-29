@@ -206,8 +206,8 @@ To verify:
 
 ## Working with the Sampling Pipeline (`odme.sampling`)
 
-The sampling pipeline is fully headless (no Swing) and can be used programmatically
-or via **Scenario Manager → Generate Samples** in the UI.
+The sampling pipeline is fully headless (no Swing) and can be used programmatically.
+**Scenario Manager → Generate Samples** is currently hidden in the UI.
 
 ### YAML scenario file format
 

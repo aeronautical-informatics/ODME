@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- B4 Approach at dusk (OS-4). Sun 0 to 0.1 deg above the horizon and lights off at the start: at 140 kt the sun sinks about 0.15 deg before the decision height.
+     In parallel with the descent, the runway lights are switched on when the sun elevation falls below 0 deg. -->
+<root main_tree_to_execute="B4_DuskLightsOn">
+  <BehaviourTree ID="B4_DuskLightsOn">
+    <Parallel>
+      <Action name="descendOnGlidePath" Attributes="startDistanceM=5556;endHeightFt=200;speedKt=140;expectedLabel=runway"/>
+      <Decorator condition="SunElevationDeg &lt; 0">
+        <Action name="switchOnRunwayLights" Attributes="intensityPct=100"/>
+      </Decorator>
+    </Parallel>
+  </BehaviourTree>
+</root>

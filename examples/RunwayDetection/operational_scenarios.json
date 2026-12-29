@@ -1,0 +1,300 @@
+{
+  "operationalScenarios" : [ {
+    "id" : "OS-1",
+    "startConditions" : [ {
+      "condition" : "Distance",
+      "value" : "5,556 m (3 NM)",
+      "parameter" : "RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM",
+      "basis" : "Given"
+    }, {
+      "condition" : "Runway",
+      "value" : "EDDS 25, EDDM 26R, LFQQ 26 or LSZH 14",
+      "parameter" : "RunwayDetectionOperation/operationDec/Runway/runwaySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Light",
+      "value" : "Day, lights off",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Sky",
+      "value" : "Clear or few clouds",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/skySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Visibility",
+      "value" : "6,000–10,000 m",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM",
+      "basis" : "Given"
+    } ],
+    "events" : [ {
+      "trigger" : "Start",
+      "event" : "Descend on the glide path to 200 ft",
+      "expectedOutput" : "Runway in every frame"
+    } ],
+    "name" : "Stabilized approach",
+    "category" : "Nominal",
+    "description" : "The aircraft flies a stable ILS CAT I approach in daylight and good weather.",
+    "purpose" : "Baseline: detection from 3 NM to the decision height.",
+    "risk" : "Low",
+    "status" : "Draft",
+    "behaviorTree" : "B1_StabilizedApproach"
+  }, {
+    "id" : "OS-2",
+    "startConditions" : [ {
+      "condition" : "Distance",
+      "value" : "5,556 m (3 NM)",
+      "parameter" : "RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM",
+      "basis" : "Given"
+    }, {
+      "condition" : "Runway",
+      "value" : "EDDS 25 or LSZH 14",
+      "parameter" : "RunwayDetectionOperation/operationDec/Runway/runwaySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Light",
+      "value" : "Day, lights on",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Sky",
+      "value" : "Broken or overcast, rain",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/skySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Cloud base",
+      "value" : "300–800 ft",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/CloudBaseFt",
+      "basis" : "Given"
+    }, {
+      "condition" : "Path angle",
+      "value" : "2.8–3.2°",
+      "parameter" : "RunwayDetectionOperation/operationDec/Ownship/VerticalPathAngleDeg",
+      "basis" : "Given"
+    }, {
+      "condition" : "Visibility",
+      "value" : "6,000–10,000 m",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM",
+      "basis" : "Given"
+    } ],
+    "events" : [ {
+      "trigger" : "Start",
+      "event" : "Descend on the glide path, in cloud",
+      "expectedOutput" : "Not visible"
+    }, {
+      "trigger" : "Height ≤ cloud base",
+      "event" : "Aircraft leaves the cloud",
+      "expectedOutput" : "Runway by the 2nd image"
+    }, {
+      "trigger" : "After break-out",
+      "event" : "Descend to 200 ft",
+      "expectedOutput" : "Runway in every frame"
+    } ],
+    "name" : "Cloud break-out",
+    "category" : "Nominal",
+    "description" : "The aircraft starts in a low cloud layer in rain. The runway appears when the aircraft descends below the cloud base.",
+    "purpose" : "\"Not visible\" while in cloud, and fast detection after break-out.",
+    "risk" : "High",
+    "status" : "Draft",
+    "startOutsideOdd" : {
+      "intended" : true,
+      "reason" : "The aircraft starts above the cloud base, in cloud. This is outside constraint C3."
+    },
+    "behaviorTree" : "B2_CloudBreakOut"
+  }, {
+    "id" : "OS-3",
+    "startConditions" : [ {
+      "condition" : "Distance",
+      "value" : "5,556 m (3 NM)",
+      "parameter" : "RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM",
+      "basis" : "Given"
+    }, {
+      "condition" : "Runway",
+      "value" : "LFQQ 26 or LSZH 14",
+      "parameter" : "RunwayDetectionOperation/operationDec/Runway/runwaySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Light",
+      "value" : "Day, or twilight with lights on",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Sky",
+      "value" : "Overcast, or broken with rain",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/skySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Cloud base",
+      "value" : "1,300–3,000 ft",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/CloudBaseFt",
+      "basis" : "Given"
+    }, {
+      "condition" : "Visibility",
+      "value" : "6,000–10,000 m",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM",
+      "basis" : "Given"
+    } ],
+    "events" : [ {
+      "trigger" : "Start",
+      "event" : "Descend on the glide path",
+      "expectedOutput" : "Runway while visible"
+    }, {
+      "trigger" : "30 s after start",
+      "event" : "Visibility drops to 600 m within 20 s",
+      "expectedOutput" : "Not visible"
+    }, {
+      "trigger" : "Height ≤ 200 ft, runway not visible",
+      "event" : "Go around",
+      "expectedOutput" : "Not visible"
+    } ],
+    "name" : "Go-around",
+    "category" : "Off-nominal",
+    "description" : "The visibility drops during the approach. At the decision height the runway is not visible and the crew goes around.",
+    "purpose" : "No false detection when fog hides the runway.",
+    "risk" : "High",
+    "status" : "Draft",
+    "behaviorTree" : "B3_GoAround"
+  }, {
+    "id" : "OS-4",
+    "startConditions" : [ {
+      "condition" : "Distance",
+      "value" : "5,556 m (3 NM)",
+      "parameter" : "RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM",
+      "basis" : "Given"
+    }, {
+      "condition" : "Runway",
+      "value" : "EDDS 25 or LFQQ 26",
+      "parameter" : "RunwayDetectionOperation/operationDec/Runway/runwaySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Light",
+      "value" : "Day, lights off",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Sky",
+      "value" : "Clear or scattered clouds",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/skySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Sun elevation",
+      "value" : "0–0.1°, in the west",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec/SunElevationDeg",
+      "basis" : "Agreed"
+    }, {
+      "condition" : "Visibility",
+      "value" : "6,000–10,000 m",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM",
+      "basis" : "Given"
+    } ],
+    "events" : [ {
+      "trigger" : "Start",
+      "event" : "Descend on the glide path to 200 ft",
+      "expectedOutput" : "Runway in every frame"
+    }, {
+      "trigger" : "Sun elevation < 0°",
+      "event" : "Switch on the runway lights",
+      "expectedOutput" : "Runway in every frame"
+    } ],
+    "name" : "Approach at dusk",
+    "category" : "Nominal",
+    "description" : "The sun sets during the approach and the runway lights are switched on.",
+    "purpose" : "Change from a daylight runway to a lit runway.",
+    "risk" : "Medium",
+    "status" : "Draft",
+    "behaviorTree" : "B4_DuskLightsOn"
+  }, {
+    "id" : "OS-5",
+    "startConditions" : [ {
+      "condition" : "Distance",
+      "value" : "5,556 m (3 NM)",
+      "parameter" : "RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM",
+      "basis" : "Given"
+    }, {
+      "condition" : "Runway",
+      "value" : "EDDM 26R",
+      "parameter" : "RunwayDetectionOperation/operationDec/Runway/runwaySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Light",
+      "value" : "Day, lights off",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Sky",
+      "value" : "Clear or scattered clouds",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/skySpec",
+      "basis" : "Given"
+    }, {
+      "condition" : "Visibility",
+      "value" : "6,000–10,000 m",
+      "parameter" : "RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM",
+      "basis" : "Given"
+    } ],
+    "events" : [ {
+      "trigger" : "Start",
+      "event" : "Descend on the glide path to 200 ft",
+      "expectedOutput" : "26R, the runway the aircraft is aligned with"
+    } ],
+    "name" : "Parallel runway in view",
+    "category" : "Nominal",
+    "description" : "The aircraft flies a straight approach to EDDM 26R while the parallel runway 26L is also in the picture.",
+    "purpose" : "Correct runway when two runways are in the picture.",
+    "risk" : "Medium",
+    "status" : "Draft",
+    "behaviorTree" : "B5_ParallelRunway"
+  } ],
+  "lastScenarioNumber" : 5,
+  "requirements" : [ {
+    "id" : "R1",
+    "name" : "Detect the runway",
+    "text" : "The runway detection function shall detect the landing runway and its four corners from 3 NM to the decision height whenever the runway is visible to the camera.",
+    "criterion" : "Detected in at least 95 % of the images where the runway is visible; never missed in more than 2 images in a row.",
+    "rationale" : "Basic function of the ILS cross-check.",
+    "type" : "Functional",
+    "verification" : "Test",
+    "status" : "Draft",
+    "scenarios" : [ "OS-1", "OS-2", "OS-4", "OS-5" ]
+  }, {
+    "id" : "R2",
+    "name" : "Report \"not visible\"",
+    "text" : "The function shall report \"not visible\" while the runway cannot be seen, and shall detect it again after it becomes visible.",
+    "criterion" : "Detected at the latest in the 2nd image after the runway becomes visible.",
+    "rationale" : "The crew must know when the cross-check is not available, and when it is back.",
+    "type" : "Functional",
+    "verification" : "Test",
+    "status" : "Draft",
+    "scenarios" : [ "OS-2", "OS-3" ]
+  }, {
+    "id" : "R3",
+    "name" : "No false detection at the decision height",
+    "text" : "The function shall not report a runway at or below the decision height when the runway is not visible.",
+    "criterion" : "No detection in images labelled \"not visible\", from the decision height onwards.",
+    "rationale" : "A false runway in fog could support a wrong decision to land.",
+    "type" : "Functional",
+    "verification" : "Test",
+    "status" : "Draft",
+    "scenarios" : [ "OS-3" ]
+  }, {
+    "id" : "R4",
+    "name" : "Handle the change to runway lights",
+    "text" : "The function shall keep detecting the runway while the scene changes from daylight to runway lights.",
+    "criterion" : "The limits of R1 hold separately before and after the lights come on.",
+    "rationale" : "The appearance of the runway changes within a single approach.",
+    "type" : "Functional",
+    "verification" : "Test",
+    "status" : "Draft",
+    "scenarios" : [ "OS-4" ]
+  }, {
+    "id" : "R5",
+    "name" : "Report the correct runway",
+    "text" : "When a parallel runway is in view, the function shall report the runway the aircraft is aligned with.",
+    "criterion" : "26R is reported in at least 95 % of the images that show both runways, and 26L never.",
+    "rationale" : "A cross-check against the wrong runway would be misleading.",
+    "type" : "Functional",
+    "verification" : "Test",
+    "status" : "Draft",
+    "scenarios" : [ "OS-5" ]
+  } ],
+  "lastRequirementNumber" : 5
+}

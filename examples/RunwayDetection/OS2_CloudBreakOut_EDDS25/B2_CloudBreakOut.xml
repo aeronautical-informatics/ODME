@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- B2 Breaking out of the cloud base (OS-2). Broken or overcast layer with rain.
+     The run starts in cloud: the runway is not visible until the height falls below the cloud base.
+     Note: the initial configuration lies outside constraint C3 on purpose (aircraft in cloud). -->
+<root main_tree_to_execute="B2_CloudBreakOut">
+  <BehaviourTree ID="B2_CloudBreakOut">
+    <Sequence>
+      <Action name="descendOnGlidePath" Attributes="startDistanceM=5556;endHeightFt=CloudBaseFt;speedKt=140;expectedLabel=notVisible"/>
+      <Decorator condition="HeightAboveRunwayFt &lt;= CloudBaseFt">
+        <Action name="descendOnGlidePath" Attributes="endHeightFt=200;speedKt=140;expectedLabel=runway"/>
+      </Decorator>
+    </Sequence>
+  </BehaviourTree>
+</root>
