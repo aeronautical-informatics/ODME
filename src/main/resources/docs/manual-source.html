@@ -221,602 +221,363 @@
       flex: 1;
     }
 
+    .wide-75 img {
+      width: 75%;
+    }
+
+    .wide-50 img {
+      width: 50%;
+    }
+
     .checklist li {
       list-style: square;
     }
   </style>
 </head>
 <body>
-  <section class="cover">
-    <div class="hero">
-      <div class="brand">ODME User Manual</div>
-      <h1>Operational Design Domain Modeling Environment</h1>
-      <p class="subtitle">
-        A detailed guide to the current ODME desktop application, including
-        project setup, domain and scenario workflows, behavior tooling, ODD
-        generation, sample generation, execution support, and packaged app usage.
-      </p>
-      <div class="tip">
-        <strong>Quick reading strategy:</strong> if you are new to ODME, start with
-        <strong>Main Window Tour</strong>, then read <strong>Domain Modelling</strong>,
-        and only after that move on to <strong>Scenario</strong>, <strong>Behavior</strong>,
-        and <strong>ODD</strong> sections.
-      </div>
-    </div>
-
-    <div class="meta">
-      <p><strong>Product:</strong> Operational Design Domain Modeling Environment (ODME)</p>
-      <p><strong>Manual revision:</strong> April 9, 2026</p>
-      <p><strong>Main focus:</strong> how to use the shipped desktop application and the workflows available in its menus</p>
-      <p><strong>Where to open this manual in the app:</strong> <strong>Help &rarr; User Manual</strong></p>
-    </div>
-  </section>
-
-  <section>
-    <h2>Contents</h2>
-    <ol class="toc">
-      <li>Purpose and scope</li>
-      <li>What ODME stores and generates</li>
-      <li>Launching the application</li>
-      <li>Main window tour</li>
-      <li>Recommended end-to-end workflow</li>
-      <li>File menu and project lifecycle</li>
-      <li>Domain Modelling workflows</li>
-      <li>Scenario Modelling workflows</li>
-      <li>Behavior-related workflows</li>
-      <li>ODD generation and ODD Manager</li>
-      <li>Scenario Manager, execution, and plugins</li>
-      <li>Artifacts on disk</li>
-      <li>Troubleshooting and practical advice</li>
-    </ol>
-  </section>
-
-  <section>
-    <h2>1. Purpose and Scope</h2>
-    <p>
-      ODME is a desktop modeling environment for building and maintaining
-      <strong>Operational Design Domain (ODD)</strong> models with the
-      <strong>System Entity Structure (SES)</strong> formalism. In one application
-      you can create a structural domain model, add node metadata such as variables,
-      constraints, distributions, and behaviors, derive scenario-specific versions,
-      and generate supporting outputs for downstream analysis and automation.
-    </p>
-    <p>
-      This manual focuses on the current ODME application as shipped in the repository.
-      The screenshots and descriptions match the current UI where feasible, but exact
-      spacing or panel sizing may vary slightly by operating system or display scaling.
-    </p>
-  </section>
-
-  <section>
-    <h2>2. What ODME Stores and Generates</h2>
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Artifact</th>
-          <th>What it represents</th>
-          <th>Why it matters</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Project XML and graph XML</td>
-          <td>The main model structure and graph layout.</td>
-          <td>These are the core files the editors use to reconstruct the model.</td>
-        </tr>
-        <tr>
-          <td><code>.ssdvar</code>, <code>.ssdcon</code>, <code>.ssdbeh</code>, <code>.ssdflag</code></td>
-          <td>Serialized metadata for variables, constraints, behaviors, and editor state.</td>
-          <td>Without them, the tree or graph may load but side metadata may be missing.</td>
-        </tr>
-        <tr>
-          <td>Schema and XML outputs</td>
-          <td>Generated XML and schema material derived from the model.</td>
-          <td>Used by ODD generation, exports, and some downstream workflows.</td>
-        </tr>
-        <tr>
-          <td>ODD snapshots</td>
-          <td>Saved ODD manager datasets under the project <code>odd/</code> directory.</td>
-          <td>Lets you preserve and export generated ODD views.</td>
-        </tr>
-        <tr>
-          <td>CSV sample files</td>
-          <td>Generated sample sets from ODD ranges or YAML-based workflows.</td>
-          <td>Useful for testing, batch scenario creation, and automation.</td>
-        </tr>
-        <tr>
-          <td>Scenario XML files</td>
-          <td>Concrete scenario outputs, often generated from CSV rows.</td>
-          <td>These are convenient handoff artifacts for later simulation or processing.</td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
-
-  <section>
-    <h2>3. Launching the Application</h2>
-    <h3>Packaged desktop application</h3>
-    <ol>
-      <li>Open the generated <strong>ODME</strong> application folder.</li>
-      <li>Launch <strong>ODME.exe</strong> on Windows, or the packaged app on your platform.</li>
-      <li>Keep the whole application folder together; do not copy only the executable.</li>
-    </ol>
-
-    <h3>Run from source</h3>
-    <ol>
-      <li>Build the repository with Maven.</li>
-      <li>Run the shaded JAR or launch <code>odme.odmeeditor.Main</code> from your IDE.</li>
-    </ol>
-
-    <div class="warning">
-      If you change code or documentation and the packaged app still looks old, rebuild
-      the packaged app image. Recompiling Java classes alone does not update the packaged
-      desktop folder automatically.
-    </div>
-  </section>
-
-  <section>
-    <h2>4. Main Window Tour</h2>
-    <p>
-      ODME is organized around a synchronized tree-and-graph workspace. Most work begins
-      in the center graph canvas, but the left and right panels matter just as much because
-      they control structure browsing and metadata editing.
-    </p>
-
-    <figure>
-      <img src="./images/odme-main-window-annotated.png" alt="Annotated ODME main window">
-      <figcaption>
-        Annotated ODME main window. The numbered callouts correspond to the legend below.
-      </figcaption>
-    </figure>
-
-    <table class="table avoid-break">
-      <thead>
-        <tr>
-          <th>Callout</th>
-          <th>Area</th>
-          <th>What you use it for</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>1</td>
-          <td>Menu bar</td>
-          <td>Global actions such as project operations, ODD tools, scenario tools, and help.</td>
-        </tr>
-        <tr>
-          <td>2</td>
-          <td>Toolbar</td>
-          <td>Fast graph editing actions such as add node modes, save, undo, redo, and zoom.</td>
-        </tr>
-        <tr>
-          <td>3</td>
-          <td>Project Explorer</td>
-          <td>Shows project files and modules so you can verify the currently loaded project layout.</td>
-        </tr>
-        <tr>
-          <td>4</td>
-          <td>Model Structure tree</td>
-          <td>Hierarchical structure view of the SES model; right-click here for tree-based actions.</td>
-        </tr>
-        <tr>
-          <td>5</td>
-          <td>Graph canvas</td>
-          <td>The main visual modeling workspace for entities, aspects, specializations, and pruning work.</td>
-        </tr>
-        <tr>
-          <td>6</td>
-          <td>Node metadata panels</td>
-          <td>Shows variables, behaviors, constraints, and related data for the currently selected node.</td>
-        </tr>
-        <tr>
-          <td>7</td>
-          <td>Bottom viewers and console</td>
-          <td>Schema, ontology, XML, and console output used during validation, generation, and debugging.</td>
-        </tr>
-        <tr>
-          <td>8</td>
-          <td>Mode switch/status area</td>
-          <td>Shows the active mode and lets you switch between Domain Modelling and Scenario Modelling.</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="two-up avoid-break">
-      <figure>
-        <img src="./images/odme-left-workspace.png" alt="Project Explorer and Model Structure">
-        <figcaption>
-          The left workspace combines the Project Explorer and the model tree. Use this side
-          to inspect structure quickly and to perform tree-based editing via right-click actions.
-        </figcaption>
-      </figure>
-      <figure>
-        <img src="./images/odme-graph-workspace.png" alt="ODME graph workspace">
-        <figcaption>
-          The graph workspace is where you place and connect structural nodes. The tree and
-          the graph are kept in sync for normal SES workflows.
-        </figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section>
-    <h2>5. Recommended End-to-End Workflow</h2>
-    <ol>
-      <li><span class="step">Step 1:</span> create or open a project in <strong>Domain Modelling</strong>.</li>
-      <li><span class="step">Step 2:</span> build the structural SES tree on the graph canvas.</li>
-      <li><span class="step">Step 3:</span> add variables, constraints, distributions, and behaviors to the relevant entities.</li>
-      <li><span class="step">Step 4:</span> save the project and inspect generated XML or schema views.</li>
-      <li><span class="step">Step 5:</span> switch to <strong>Scenario Modelling</strong> only after the base model is stable.</li>
-      <li><span class="step">Step 6:</span> create scenarios, prune the tree, and save scenario-specific outputs.</li>
-      <li><span class="step">Step 7:</span> use ODD generation, ODD Manager, sample generation, execution, or plugins once the model is ready.</li>
-    </ol>
-
-    <div class="note">
-      The biggest source of confusion in ODME is starting downstream tooling too early.
-      If something feels inconsistent, go back to the base model and verify the project
-      structure before editing scenarios or generating ODD content.
-    </div>
-  </section>
-
-  <section>
-    <h2>6. File Menu and Project Lifecycle</h2>
-
-    <h3>Save</h3>
-    <p>
-      Saves the current project state and related generated outputs. Use this frequently when
-      structural changes or metadata changes have been made.
-    </p>
-
-    <h3>Save As</h3>
-    <p>
-      Creates a renamed version of the project. ODME updates the internal project references,
-      generates the required files in the new project location, and saves the tree and graph.
-    </p>
-
-    <h3>Save as PNG</h3>
-    <p>
-      Exports the current graph canvas as an image. This is useful for reports or quick reviews.
-    </p>
-
-    <h3>Exit</h3>
-    <p>Closes the application.</p>
-
-    <h3>Practical project lifecycle</h3>
-    <ul class="checklist">
-      <li>Use <strong>Domain Modelling &rarr; New Project</strong> for clean starts.</li>
-      <li>Use <strong>Domain Modelling &rarr; Open</strong> to load an existing project folder.</li>
-      <li>Use <strong>Save</strong> before switching modes or opening ODD tooling.</li>
-      <li>Use <strong>Save As</strong> before major experimental changes if you want a checkpoint.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2>7. Domain Modelling Workflows</h2>
-    <p>
-      Domain Modelling is the primary authoring mode. It is where you create the SES structure
-      that everything else depends on.
-    </p>
-
-    <h3>7.1 Start a project</h3>
-    <ol>
-      <li>Choose <strong>Domain Modelling &rarr; New Project</strong> to create a fresh model, or <strong>Open</strong> to load one.</li>
-      <li>Confirm that the project name and structure appear in the left Project Explorer.</li>
-      <li>Confirm that the model tree and graph canvas both show the same base root.</li>
-    </ol>
-
-    <h3>7.2 Add structure on the graph canvas</h3>
-    <p>You can create nodes either from the toolbar or from graph context menus.</p>
-    <ul>
-      <li><strong>Blank canvas right-click</strong>: add structural SES nodes such as entity, specialization, aspect, or multi-aspect.</li>
-      <li><strong>Toolbar add modes</strong>: place new nodes directly on the graph by choosing an add mode and then clicking.</li>
-      <li><strong>Connect nodes</strong>: connect child nodes to a parent so the tree and graph stay synchronized.</li>
-      <li><strong>Rename</strong>: double-click or use the node context menu rename action.</li>
-      <li><strong>Delete branch</strong>: remove the selected node and its subtree when needed.</li>
-    </ul>
-
-    <div class="warning">
-      Node naming consistency matters. ODME relies on suffix conventions such as
-      <code>Spec</code>, <code>Dec</code>, and <code>MAsp</code> for certain flows,
-      exports, and pruning operations.
-    </div>
-
-    <h3>7.3 Use the tree view for structure edits</h3>
-    <p>
-      The left Model Structure tree mirrors the graph. Right-clicking in the tree is useful
-      when you want to work hierarchically rather than spatially.
-    </p>
-    <ul>
-      <li><strong>Add Node</strong>: insert a child under the selected tree node.</li>
-      <li><strong>Add Variable</strong>: add a variable directly through the tree workflow.</li>
-      <li><strong>Delete Node</strong>: remove a node from the tree and the synchronized graph.</li>
-    </ul>
-
-    <h3>7.4 Add metadata to entities</h3>
-    <p>Most metadata editing happens by selecting an entity node in the graph.</p>
-    <ul>
-      <li><strong>Add Variable</strong>: right-click an SES graph node and choose <strong>Add Variable</strong>.</li>
-      <li><strong>Add Behaviour</strong>: right-click an SES graph node and choose <strong>Add Behaviour</strong>.</li>
-      <li><strong>Add Constraint</strong>: available on aspect-related nodes where constraint logic is valid.</li>
-      <li><strong>Edit from right-side tables</strong>: select the node to refresh the data panels, then double-click an entry to edit it.</li>
-    </ul>
-
-    <h3>7.5 Delete or update metadata</h3>
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Metadata</th>
-          <th>How to add it</th>
-          <th>How to change it</th>
-          <th>How to delete it</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Variable</td>
-          <td>Node context menu or tree popup</td>
-          <td>Double-click variable entry in the variable table</td>
-          <td>Node context menu: delete one variable or delete all variables</td>
-        </tr>
-        <tr>
-          <td>Behaviour</td>
-          <td>Node context menu: <strong>Add Behaviour</strong></td>
-          <td>Double-click the behavior table entry</td>
-          <td>Node context menu: <strong>Delete Behaviour</strong> or <strong>Delete All Behaviours</strong>; leaving the edited text empty also deletes that behavior</td>
-        </tr>
-        <tr>
-          <td>Constraint</td>
-          <td>Constraint-related node actions</td>
-          <td>Constraint table edit flow</td>
-          <td>Delete through the node context menu or the constraint table workflow</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <h3>7.6 Import and export support</h3>
-    <ul>
-      <li><strong>Import Template</strong>: load a reusable project template into ODME.</li>
-      <li><strong>Save as Template</strong>: export the current model as a reusable XML-oriented template.</li>
-      <li><strong>Import From Cameo</strong>: bring in external model content from Cameo-oriented workflows.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2>8. Scenario Modelling Workflows</h2>
-    <p>
-      Scenario Modelling is used after the base SES model is ready. In this mode the focus is
-      no longer on designing the full domain tree, but on deriving and refining scenario-specific
-      structures.
-    </p>
-
-    <h3>8.1 Switch into Scenario Modelling</h3>
-    <ol>
-      <li>Save the project first.</li>
-      <li>Use the mode switch in the bottom-right area to change the active mode.</li>
-      <li>Create or open a scenario using the scenario menu options.</li>
-    </ol>
-
-    <h3>8.2 Create or open a scenario</h3>
-    <ul>
-      <li><strong>Scenario Modelling &rarr; Save Scenario</strong>: create a named scenario and write it into the project scenario store.</li>
-      <li><strong>Scenario Manager &rarr; Scenarios List</strong>: open an existing scenario from the project.</li>
-    </ul>
-
-    <h3>8.3 Prune the model</h3>
-    <p>
-      In scenario mode, ODME lets you prune branches from the structural model to create a
-      scenario-specific version. This is how you move from a full SES description to a more
-      concrete PES/scenario representation.
-    </p>
-
-    <div class="tip">
-      If a prune result looks wrong, return to Domain Modelling and fix the base structure first.
-      Scenario Modelling works best when it is derived from a clean, stable project model.
-    </div>
-  </section>
-
-  <section>
-    <h2>9. Behavior-Related Workflows</h2>
-    <p>
-      ODME supports behavior data in two places: as behavior metadata attached to entities in
-      the main domain model, and as a dedicated behavior modeling workflow that lets you build
-      behavior trees for scenario-linked entities.
-    </p>
-
-    <h3>9.1 Entity behaviors in Domain Modelling</h3>
-    <ol>
-      <li>Open a project in Domain Modelling.</li>
-      <li>Right-click an entity node in the SES graph.</li>
-      <li>Choose <strong>Add Behaviour</strong> to attach a behavior name to that entity.</li>
-      <li>Select the entity again to refresh the right-side behavior table.</li>
-      <li>Double-click a behavior entry to update it.</li>
-      <li>To delete one behavior, either use <strong>Delete Behaviour</strong> from the entity context menu or clear the text in the edit dialog.</li>
-      <li>To delete all behaviors for an entity, use <strong>Delete All Behaviours</strong>.</li>
-    </ol>
-
-    <h3>9.2 Sync Behaviour from the menu</h3>
-    <p>
-      The <strong>Behavior Modelling &rarr; Sync Behaviour</strong> action opens the scenario
-      list for available behavior work. This is the entry point to the separate behavior tree editor.
-    </p>
-
-    <h3>9.3 Behavior tree editor</h3>
-    <p>
-      Once a scenario is chosen, ODME opens the behavior modeling window. That window includes:
-    </p>
-    <ul>
-      <li>a behavior tree on the left</li>
-      <li>a behavior graph editor on the right</li>
-      <li>toolbar tools for selector, decorator, sequence, parallel, delete, save, undo, redo, zoom, and merge</li>
-    </ul>
-
-    <h3>9.4 Behavior graph actions</h3>
-    <ul>
-      <li>Select a leaf behavior in the left behavior tree, then place it into the graph.</li>
-      <li>Add decorators, selectors, sequences, and parallel nodes from the toolbar.</li>
-      <li>Double-click a decorator to set or change its condition.</li>
-      <li>Right-click an entity behavior node in the behavior graph to add behavior attributes.</li>
-      <li>Select a behavior entity in the graph to populate the attribute table in the left panel.</li>
-      <li>Use <strong>Save Graph</strong> to persist the behavior graph and generate behavior XML.</li>
-      <li>Use <strong>Merge</strong> to merge behavior output with the XSD-related XML flow.</li>
-    </ul>
-
-    <div class="warning">
-      Behavior modelling depends on having valid behavior data and scenario context already available.
-      If the behavior editor opens but looks empty, check that the project and scenario contain the
-      expected <code>.ssdbeh</code> data.
-    </div>
-  </section>
-
-  <section>
-    <h2>10. ODD Generation and ODD Manager</h2>
-    <p>
-      The <strong>Operation Design Domain</strong> menu is used after the structural model and
-      metadata are in good shape.
-    </p>
-
-    <h3>Generate OD</h3>
-    <p>
-      Opens the current ODD representation derived from the project and prepares the data
-      needed by the manager and export workflows.
-    </p>
-
-    <h3>ODD Manager</h3>
-    <ul>
-      <li>Inspect saved ODD snapshots.</li>
-      <li>Edit or review generated ODD content.</li>
-      <li>Export ODD data to XML or YAML.</li>
-      <li>Use ODD ranges as the basis for sample generation workflows.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2>11. Scenario Manager, Execution, and Plugins</h2>
-
-    <h3>Scenario Manager menu</h3>
-    <ul>
-      <li><strong>Scenarios List</strong>: open and manage project scenarios.</li>
-      <li><strong>Execution</strong>: open the execution window for XML/YAML/Python-oriented workflows.</li>
-      <li><strong>Feedback Loop</strong>: reserved for scenario-related workflow extensions.</li>
-      <li><strong>Generate Samples</strong>: launch the constrained sample generation panel.</li>
-    </ul>
-
-    <h3>Generate Samples</h3>
-    <p>
-      This workflow supports YAML-based definitions, Latin Hypercube Sampling for continuous
-      variables, constraint-aware acceptance logic, and CSV output suitable for downstream use.
-    </p>
-
-    <h3>Generate Scenario from CSV</h3>
-    <p>
-      Under <strong>Save Scenario</strong>, ODME includes <strong>Generate Scenario &rarr; From CSV</strong>.
-      This converts CSV rows into individual scenario XML files.
-    </p>
-
-    <h3>Execution window</h3>
-    <ul>
-      <li>Load XML or YAML content.</li>
-      <li>Translate model outputs into Python-friendly data structures.</li>
-      <li>Load or edit Python scripts.</li>
-      <li>Run scripts and review console output.</li>
-    </ul>
-
-    <h3>Run Python Plugin</h3>
-    <ul>
-      <li>Choose a Python script under <strong>Tools &rarr; Run Python Plugin...</strong>.</li>
-      <li>ODME passes the current project context to the plugin runner.</li>
-      <li>Output appears in the application console.</li>
-    </ul>
-  </section>
-
-  <section>
-    <h2>12. Artifacts on Disk</h2>
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Location</th>
-          <th>Typical contents</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Project root</td>
-          <td>Main project XML, graph XML, and serialized sidecar files such as <code>.ssdvar</code>, <code>.ssdcon</code>, <code>.ssdbeh</code>, and <code>.ssdflag</code>.</td>
-        </tr>
-        <tr>
-          <td>Scenario folders</td>
-          <td>Scenario-specific XML, behavior, and generated files.</td>
-        </tr>
-        <tr>
-          <td><code>odd/</code> inside the project</td>
-          <td>Saved ODD manager outputs.</td>
-        </tr>
-        <tr>
-          <td>Generated CSV output</td>
-          <td>Sampling results used for scenario generation or external analysis.</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="note">
-      When copying a project between machines or ODME versions, copy the full project folder.
-      Partial copies are the most common reason for models loading without their variables,
-      behaviors, or constraints.
-    </div>
-  </section>
-
-  <section>
-    <h2>13. Troubleshooting and Practical Advice</h2>
-
-    <h3>The packaged application does not show the latest code or manual</h3>
-    <ul>
-      <li>Rebuild the packaged app image, not only the Java classes.</li>
-      <li>Open the freshly generated application folder, not an older copy elsewhere on disk.</li>
-    </ul>
-
-    <h3>Help &rarr; User Manual opens nothing</h3>
-    <ul>
-      <li>Make sure the packaged app still contains the bundled <code>docs/manual.pdf</code> resource.</li>
-      <li>If PDF opening fails, ODME falls back to the bundled HTML manual.</li>
-      <li>Check that the desktop environment allows the app to open local files in the system viewer.</li>
-    </ul>
-
-    <h3>The model opens but variables, behaviors, or constraints are missing</h3>
-    <ul>
-      <li>Verify that the expected <code>.ssd*</code> sidecar files are present next to the project data.</li>
-      <li>Check that you opened the correct project root folder.</li>
-      <li>If the issue appears in behavior mode, verify the scenario-specific <code>.ssdbeh</code> file path as well.</li>
-    </ul>
-
-    <h3>Behavior editor looks empty or incomplete</h3>
-    <ul>
-      <li>Make sure the selected scenario actually has synchronized behavior data.</li>
-      <li>Check that behaviors were attached to entities first from the domain model when required.</li>
-      <li>Save the project before opening behavior workflows.</li>
-    </ul>
-
-    <h3>Advanced tooling feels harder than the base model editor</h3>
-    <p>
-      That is normal. ODD generation, sample generation, execution, and plugins make much more
-      sense after the structural model and scenario workflows are already comfortable.
-    </p>
-  </section>
-
-  <section>
-    <h2>Final Advice</h2>
-    <p>
-      ODME works best when used in layers:
-    </p>
-    <ol>
-      <li>first the structural model</li>
-      <li>then node metadata</li>
-      <li>then scenarios</li>
-      <li>then ODD and downstream automation</li>
-    </ol>
-    <p>
-      If you keep that order, the menus, editors, and generated artifacts line up naturally.
-      If anything becomes confusing, go back one layer and verify the foundation first.
-    </p>
-  </section>
+<section class="cover">
+<div class="hero">
+<div class="brand">ODME User Manual</div>
+<h1>Operational Domain Modeling Environment</h1>
+<p class="subtitle">How to model an operational domain, generate scenarios from it, measure their coverage, and trace them to requirements.</p>
+<div class="tip"><strong>New to ODME?</strong> Read sections 3 and 4 first, then try the runway example from section 2.</div>
+</div>
+<div class="meta">
+<p><strong>Product:</strong> Operational Domain Modeling Environment (ODME)</p>
+<p><strong>Manual revision:</strong> 29 December 2026</p>
+<p><strong>In the application:</strong> Help &rarr; User Manual</p>
+</div>
+</section>
+<section>
+<h2>Contents</h2>
+<ol class="toc">
+<li>Purpose and scope</li>
+<li>Starting ODME</li>
+<li>Main window</li>
+<li>Workflow from the model to the data</li>
+<li>Projects and files</li>
+<li>Building the domain model</li>
+<li>Operational scenarios and requirements</li>
+<li>OD and ODD</li>
+<li>Scenarios and data sets</li>
+<li>Behavior trees</li>
+<li>Coverage</li>
+<li>From scenarios to a simulator</li>
+<li>Troubleshooting</li>
+</ol>
+</section>
+<section>
+<h2>1. Purpose and scope</h2>
+<p>ODME is a desktop application for building <strong>operational domain</strong> and <strong>operational design domain (ODD)</strong> models with the <strong>System Entity Structure (SES)</strong>, a formal tree that describes all possible variants of a system and its environment.</p>
+<p>From this model, ODME generates scenarios. You allocate the scenarios to data sets, measure how well they cover the model, and trace them back to operational scenarios and requirements.</p>
+<p>ODME works with scenarios. It does not create images or sensor data. For those, hand the scenarios over to a simulator (see section 12).</p>
+<table class="table">
+<thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Operational domain (OD)</td><td>The real-world conditions of an operation, independent of what your system can handle.</td></tr>
+<tr><td>Operational design domain (ODD)</td><td>The specific conditions under which your system is designed to operate.</td></tr>
+<tr><td>Operational scenario</td><td>A short description of a situation the system must handle, for example a go-around.</td></tr>
+<tr><td>Scenario</td><td>One concrete case: one option for every choice and one value for every variable. Without a behavior tree it is static; with one it is dynamic.</td></tr>
+<tr><td>Data set</td><td>A label for a scenario, for example Training, Validation or Test-A. It says what the data created from this scenario will be used for.</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>2. Starting ODME</h2>
+<h3>Packaged application</h3>
+<ol>
+<li>Download the package for your system from the <strong>Releases</strong> page of the ODME repository on GitHub: https://github.com/aeronautical-informatics/ODME/releases</li>
+<li><strong>Windows:</strong> extract the ZIP and start <strong>ODME.exe</strong>. <strong>Linux and macOS:</strong> use the packages attached to the release.</li>
+<li>Keep the whole application folder together. Do not copy only the executable.</li>
+</ol>
+<h3>From the source code</h3>
+<ol>
+<li>Build the repository with Maven.</li>
+<li>Run the shaded JAR, or start <code>odme.odmeeditor.Main</code> from your IDE.</li>
+</ol>
+<div class="tip"><strong>Example to try:</strong> the repository contains the project <code>examples/RunwayDetection</code>. Most pictures in this manual show it. Work on a copy, because ODME saves changes into the project folder.</div>
+</section>
+<section>
+<h2>3. Main window</h2>
+<p>The graph in the center and the tree on the left show the same model and stay in sync.</p>
+<figure>
+<img src="./images/odme-main-window-annotated.png" alt="Main window with numbered areas">
+<figcaption>The main window. The numbers refer to the table below.</figcaption>
+</figure>
+<table class="table">
+<thead><tr><th>No.</th><th>Area</th><th>What you use it for</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Menu bar</td><td>All functions of ODME.</td></tr>
+<tr><td>2</td><td>Toolbar</td><td>Add and delete nodes, save, undo, redo, zoom. The last button is <strong>Validation</strong>.</td></tr>
+<tr><td>3</td><td>Project Explorer</td><td>Files and modules of the open project.</td></tr>
+<tr><td>4</td><td>Model tree</td><td>The model as a hierarchy. Right-click a node for its actions.</td></tr>
+<tr><td>5</td><td>Graph canvas</td><td>The model as a graph. This is where you build and prune it.</td></tr>
+<tr><td>6</td><td>Node data</td><td>Variables, behaviors and constraints of the selected node.</td></tr>
+<tr><td>7</td><td>Viewers and console</td><td>Ontology, schema or XML, and messages from ODME.</td></tr>
+<tr><td>8</td><td>Mode button</td><td>Switches between <strong>Domain Modelling</strong> and <strong>Scenario Modelling</strong>.</td></tr>
+</tbody>
+</table>
+<div class="note"><strong>Some menu entries work in only one mode.</strong> New Project, Open and the template functions need Domain Modelling. Save Scenario and Scenarios List need Scenario Modelling. If an entry is gray, use the mode button at the bottom right.</div>
+</section>
+<section>
+<h2>4. Workflow from the model to the data</h2>
+<ol>
+<li><strong>Describe</strong> the operational scenarios and requirements (section 7).</li>
+<li><strong>Model</strong> the domain: structure, variables, constraints and behaviors (section 6).</li>
+<li><strong>Check</strong> the model with the Validation button, and export the ODD if you need it (section 8).</li>
+<li><strong>Generate</strong> scenarios automatically, or create single ones by hand (section 9).</li>
+<li><strong>Add behavior trees</strong> to the scenarios that change over time (section 10).</li>
+<li><strong>Allocate</strong> each scenario to a data set and run the Dataset Report (section 9).</li>
+<li><strong>Measure</strong> the coverage of the scenarios and close important gaps (section 11).</li>
+<li><strong>Hand over</strong> the scenarios to your simulator (section 12).</li>
+</ol>
+<div class="note">Get the model right first. If something looks wrong in a later step, go back to the model before you change single scenarios.</div>
+</section>
+<section>
+<h2>5. Projects and files</h2>
+<h3>File menu</h3>
+<table class="table">
+<thead><tr><th>Entry</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Save</td><td>Saves the project and the files derived from it.</td></tr>
+<tr><td>Save As</td><td>Saves the project under a new name.</td></tr>
+<tr><td>Save as PNG</td><td>Saves the graph as a picture.</td></tr>
+<tr><td>Exit</td><td>Closes ODME.</td></tr>
+</tbody>
+</table>
+<h3>Domain Modelling menu</h3>
+<table class="table">
+<thead><tr><th>Entry</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>New Project</td><td>Creates an empty project.</td></tr>
+<tr><td>Open</td><td>Opens the folder of an existing project.</td></tr>
+<tr><td>Import Template</td><td>Loads a reusable model.</td></tr>
+<tr><td>Save as Template</td><td>Saves the model as a reusable template.</td></tr>
+</tbody>
+</table>
+<h3>Files in a project folder</h3>
+<table class="table">
+<thead><tr><th>File or folder</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;project&gt;.xml</code>, <code>&lt;project&gt;Graph.xml</code></td><td>Structure of the model and layout of the graph</td></tr>
+<tr><td><code>.ssdvar</code>, <code>.ssdcon</code>, <code>.ssdbeh</code>, <code>.ssdflag</code></td><td>Variables, constraints, behaviors and editor state</td></tr>
+<tr><td><code>scenarios.json</code></td><td>List of all scenarios with data set, seed, risk and remarks</td></tr>
+<tr><td>One folder per scenario</td><td>The files of this scenario. <code>xmlforxsd.xml</code> holds its values. <code>MergedXMLforxsd.xml</code> also holds its behavior tree.</td></tr>
+<tr><td><code>operational_scenarios.json</code></td><td>Operational scenarios and requirements</td></tr>
+<tr><td><code>datasets.json</code></td><td>Held-out elements of the ODD</td></tr>
+<tr><td><code>coverage.json</code></td><td>Bucket widths and excluded pairs</td></tr>
+<tr><td><code>odd/</code></td><td>ODDs saved in the ODD Manager</td></tr>
+</tbody>
+</table>
+<div class="note">To move a project to another computer, copy the complete project folder. With single files missing, a model can open without its variables, constraints or behaviors.</div>
+</section>
+<section>
+<h2>6. Building the domain model</h2>
+<h3>Structure</h3>
+<p>Add nodes with the toolbar, or right-click the empty canvas. Then connect each node to its parent.</p>
+<table class="table">
+<thead><tr><th>Node</th><th>Meaning</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Entity</td><td>A real or artificial thing of interest</td><td>Car</td></tr>
+<tr><td>Aspect</td><td>The parts an entity consists of</td><td>Brand and interior of a car</td></tr>
+<tr><td>Specialization</td><td>Variants, of which a scenario uses exactly one</td><td>Toyota or Ford</td></tr>
+<tr><td>Multi-aspect</td><td>Several parts of the same type</td><td>Seats</td></tr>
+</tbody>
+</table>
+<figure class="wide-50">
+<img src="./images/car-model.png" alt="Domain model of a car">
+<figcaption>A small domain model of a car.</figcaption>
+</figure>
+<ul>
+<li><strong>Rename:</strong> double-click the node, or use its context menu.</li>
+<li><strong>Delete a branch:</strong> removes the node and everything below it.</li>
+<li><strong>In the tree:</strong> right-click a node to add a child node or a variable, or to delete the node.</li>
+</ul>
+<div class="warning">Keep the endings of the node names: <code>Dec</code> for aspects, <code>Spec</code> for specializations and <code>MAsp</code> for multi-aspects. ODME uses them for pruning and export.</div>
+<h3>Variables, behaviors and constraints</h3>
+<table class="table">
+<thead><tr><th>Data</th><th>Add</th><th>Change</th><th>Delete</th></tr></thead>
+<tbody>
+<tr><td>Variable</td><td>Right-click an entity: <strong>Add Variable</strong></td><td>Double-click it in the variable table</td><td>Context menu of the node: one variable or all</td></tr>
+<tr><td>Behavior</td><td>Right-click an entity: <strong>Add Behaviour</strong></td><td>Double-click it in the behavior table</td><td>Context menu of the node: <strong>Delete Behaviour</strong> or <strong>Delete All Behaviours</strong></td></tr>
+<tr><td>Constraint</td><td>Context menu of an aspect node</td><td>Constraint table</td><td>Context menu of the node, or constraint table</td></tr>
+</tbody>
+</table>
+<p>Give every numeric variable a lower and an upper bound. Scenario generation and coverage use these ranges.</p>
+<p>Constraints use a subset of XPath 2.0. Every variable starts with <code>@</code>:</p>
+<p><code>if (@sun &gt; @max_sun) then false() else true()</code></p>
+<p>The file <code>CONSTRAINT_LANGUAGE.md</code> in the repository describes the complete syntax.</p>
+<h3>Validation</h3>
+<p>The <strong>Validation</strong> button in the toolbar checks the open model or scenario against the ODME schema. The result appears in the console.</p>
+<div class="note">Validation checks the structure of the file. It does not check whether the model describes the real operation correctly.</div>
+</section>
+<section>
+<h2>7. Operational scenarios and requirements</h2>
+<p>Open <strong>Operational Scenarios &rarr; Operational Scenario Editor</strong>. The window has four tabs. Fields with a star are mandatory.</p>
+<figure class="wide-75">
+<img src="./images/operational-scenario-editor.png" alt="Operational Scenario Editor">
+<figcaption>The tab Scenarios of the Operational Scenario Editor.</figcaption>
+</figure>
+<table class="table">
+<thead><tr><th>Tab</th><th>What you do there</th></tr></thead>
+<tbody>
+<tr><td>Scenarios</td><td>Describe each operational scenario: start conditions, events and expected output. Link it to requirements and to a behavior tree.</td></tr>
+<tr><td>Requirements</td><td>Write the requirements with their type, verification method and acceptance criterion.</td></tr>
+<tr><td>Traceability matrix</td><td>See which operational scenario is linked to which requirement, behavior tree and data set. You can export it as CSV.</td></tr>
+<tr><td>Trace checks</td><td>Run seven checks that find missing or outdated links. You can export the result as XML.</td></tr>
+</tbody>
+</table>
+<figure>
+<img src="./images/traceability-matrix.png" alt="Traceability matrix">
+<figcaption>The traceability matrix of the runway example.</figcaption>
+</figure>
+<ul>
+<li><strong>Double-click a trace check</strong> to see the open cases.</li>
+<li><strong>Start outside the ODD is intended:</strong> select this option if a scenario starts outside the ODD on purpose. The trace checks then show it as an intended exception.</li>
+<li><strong>Update scenario files:</strong> writes the current descriptions, requirements and links into the files of the dynamic scenarios. Use it after each change.</li>
+</ul>
+</section>
+<section>
+<h2>8. OD and ODD</h2>
+<p>Use the menu <strong>Operation Design Domain</strong> when the model is ready.</p>
+<ul>
+<li><strong>Generate OD:</strong> shows all variables of the model with their ranges as a table, and saves it.</li>
+<li><strong>ODD Manager:</strong> shows the saved tables. You can edit a range, add comments, and export the ODD as XML or YAML.</li>
+</ul>
+<p>The YAML export contains the ranges, constraints, alternatives and behaviors.</p>
+</section>
+<section>
+<h2>9. Scenarios and data sets</h2>
+<p>Switch to <strong>Scenario Modelling</strong> with the mode button at the bottom right.</p>
+<h3>Create one scenario by hand</h3>
+<ol>
+<li>Choose <strong>Scenario Modelling &rarr; Save Scenario</strong> and enter a name.</li>
+<li>Nodes that need a decision are green in the graph. Right-click one and choose <strong>Prune It</strong>.</li>
+<li>Select one option for each specialization, the number of parts for each multi-aspect, and a value for each variable.</li>
+<li>Save the scenario.</li>
+</ol>
+<h3>Generate scenarios automatically</h3>
+<ol>
+<li>Choose <strong>Scenario Manager &rarr; Scenarios List</strong> and click <strong>Automatic Scenario Generation</strong>.</li>
+<li>Enter a name prefix and the number of samples per combination.</li>
+<li>Enter a seed. With the same seed, model and settings you get the same scenarios again.</li>
+<li>Under <strong>Advanced</strong>, choose what happens when no valid sample is found for a combination: <strong>Skip</strong> leaves it out, <strong>Resample</strong> draws again.</li>
+</ol>
+<p>ODME spreads the values evenly over each range (Latin hypercube sampling) and respects the constraints. Models with multi-aspect nodes are not supported.</p>
+<figure>
+<img src="./images/scenario-manager.png" alt="Scenario Manager">
+<figcaption>The Scenario Manager lists all scenarios with their ODD combination, seed and data set.</figcaption>
+</figure>
+<h3>Allocate scenarios to data sets</h3>
+<p>Click <strong>Assign Dataset&hellip;</strong>. Choose a name or enter your own, then choose the scenarios:</p>
+<ul>
+<li>the selected scenarios</li>
+<li>all scenarios whose name starts with a given text</li>
+<li>all scenarios with a given seed</li>
+<li>all scenarios with a given ODD element</li>
+<li>all scenarios with a behavior tree</li>
+</ul>
+<h3>Dataset Report</h3>
+<p>The report shows how many scenarios each data set has, and runs six checks. For example, it checks that no scenario occurs in two data sets, and that no held-out element occurs in Training or Validation.</p>
+<p>A <strong>held-out element</strong> is a part of the ODD that you keep out of training on purpose, for example one runway. You select it in the same window.</p>
+<h3>Validate Scenarios</h3>
+<p>Checks the files of all scenarios against the ODME schema.</p>
+</section>
+<section>
+<h2>10. Behavior trees</h2>
+<p>A behavior tree describes what happens during a scenario. The behaviors must first exist in the domain model (section 6).</p>
+<ol>
+<li>Choose <strong>Behavior Modelling &rarr; Sync Behaviour</strong> and select a scenario. The behavior editor opens.</li>
+<li>Select a behavior in the tree on the left and place it in the graph.</li>
+<li>Add control nodes from the toolbar and connect them.</li>
+<li>Click <strong>Save Graph</strong>, then <strong>Merge</strong>. ODME writes <code>MergedXMLforxsd.xml</code> into the scenario folder.</li>
+</ol>
+<figure class="wide-75">
+<img src="./images/behavior-editor-annotated.png" alt="Behavior editor with numbered areas">
+<figcaption>The behavior editor: 1 toolbar, 2 behaviors of the model, 3 attributes of the selected behavior, 4 graph.</figcaption>
+</figure>
+<table class="table">
+<thead><tr><th>Control node</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Sequence</td><td>Behaviors run one after the other.</td></tr>
+<tr><td>Parallel</td><td>Behaviors run at the same time.</td></tr>
+<tr><td>Selector</td><td>Runs the first behavior that is possible.</td></tr>
+<tr><td>Decorator</td><td>Runs a behavior only under a condition. Double-click it to set the condition.</td></tr>
+</tbody>
+</table>
+<p>Right-click a behavior in the graph to add attributes, for example a speed.</p>
+<figure class="wide-75">
+<img src="./images/behavior-tree-example.png" alt="Behavior tree of a car">
+<figcaption>Example: the car accelerates, and decelerates when its speed reaches 130.</figcaption>
+</figure>
+<figure class="wide-75">
+<img src="./images/behavior-tree-xml.png" alt="Merged XML file">
+<figcaption>The merged file of this example.</figcaption>
+</figure>
+</section>
+<section>
+<h2>11. Coverage</h2>
+<p>In the Scenario Manager, click <strong>Estimate Coverage</strong>. At the top, choose all scenarios or one data set. Coverage describes the scenarios, so you can close gaps before you create any data.</p>
+<table class="table">
+<thead><tr><th>Tab</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Coverage Estimate</td><td>The buckets of each variable. Set their width here with <strong>Bin Size</strong> or <strong>Custom Bins</strong>.</td></tr>
+<tr><td>Parameter Coverage Map</td><td>Which buckets of each variable contain scenarios.</td></tr>
+<tr><td>Pairwise Coverage</td><td>Which combinations of two parameters occur in the scenarios.</td></tr>
+</tbody>
+</table>
+<h3>Parameter Coverage Map</h3>
+<p>Click <strong>Calculate all parameters</strong>. Each row is one variable, each cell one bucket. <strong>Red</strong> is an empty bucket. The shading from <strong>yellow</strong> to <strong>green</strong> shows whether few or many scenarios are nearby. It does not change the coverage values.</p>
+<figure class="wide-75">
+<img src="./images/coverage-map.png" alt="Parameter Coverage Map">
+<figcaption>Coverage map of the 360 scenarios allocated to training.</figcaption>
+</figure>
+<h3>Pairwise Coverage</h3>
+<p>Click <strong>Calculate</strong>, then select a pair to see its cells. Red cells are gaps. Hatched cells are unreachable: ODME found no valid scenario for them, so they do not count as gaps.</p>
+<figure class="wide-75">
+<img src="./images/pairwise-coverage.png" alt="Pairwise Coverage">
+<figcaption>The pair with the lowest coverage is listed first.</figcaption>
+</figure>
+<p>With <strong>Exclude pair&hellip;</strong> you can leave out a pair that is not relevant. You must enter a reason, and it appears in the report.</p>
+<h3>Coverage Report</h3>
+<p>Click <strong>Calculate Coverage</strong> for the complete report. Its tab <strong>Data Sets</strong> compares all data sets.</p>
+<figure class="wide-75">
+<img src="./images/coverage-data-sets.png" alt="Coverage of all data sets">
+<figcaption>The tab Data Sets of the Coverage Report.</figcaption>
+</figure>
+<div class="note">Coverage shows how well the scenarios fill the model. It does not show that the model is complete, or that the scenarios represent real operation.</div>
+</section>
+<section>
+<h2>12. From scenarios to a simulator</h2>
+<p>ODME can run a Python script on the open project. The script <code>odme-python/examples/scenario_setups.py</code> in the repository writes one setup file (JSON) per scenario, and a table of all scenarios.</p>
+<ol>
+<li>Install Python 3.10 or newer. If ODME does not find it, set the environment variable <code>ODME_PYTHON</code> to the interpreter.</li>
+<li>Choose <strong>Tools &rarr; Run Python Plugin&hellip;</strong> and select the script.</li>
+<li>Messages appear in the console. The files are in the folder <code>plugin_output</code> of the project.</li>
+<li>Adapt the function <code>convert</code> in the script to your simulator.</li>
+</ol>
+<div class="tip">Store the scenario name with every image or recording, so that you can trace it back to its scenario.</div>
+</section>
+<section>
+<h2>13. Troubleshooting</h2>
+<h3>A menu entry is gray</h3>
+<p>It belongs to the other mode. Use the mode button at the bottom right.</p>
+<h3>The model opens, but variables, behaviors or constraints are missing</h3>
+<ul>
+<li>Check that you opened the main folder of the project.</li>
+<li>Check that the <code>.ssd*</code> files are in this folder.</li>
+</ul>
+<h3>The behavior editor is empty</h3>
+<ul>
+<li>Check that the entities in the domain model have behaviors.</li>
+<li>Save the project, then open the scenario again with Sync Behaviour.</li>
+</ul>
+<h3>Automatic generation creates fewer scenarios than expected</h3>
+<p>With <strong>Skip</strong>, ODME leaves out combinations for which it found no valid sample. Choose <strong>Resample</strong>, and check whether the constraints exclude the combination.</p>
+<h3>Trace checks report an outdated file</h3>
+<p>In the Operational Scenario Editor, the button <strong>Update scenario files</strong> writes the current links into the scenario files.</p>
+<h3>The user manual does not open</h3>
+<p>Check that a PDF viewer is installed.</p>
+</section>
 </body>
 </html>

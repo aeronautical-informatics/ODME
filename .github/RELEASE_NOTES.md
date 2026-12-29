@@ -10,6 +10,7 @@
 - **Scenario coverage per data set,** with bucket widths saved in the project.
 - **New coverage map:** one cell per bucket, red if empty, shaded from yellow to green if covered.
 - **Schema validation** of models and generated scenarios (XSD 1.1).
+- **New user manual:** describes all functions above (Help > User Manual).
 - **YAML export** with constraints, alternatives and behaviors.
 - **From scenarios to a simulator:** the Python script `odme-python/examples/scenario_setups.py` writes one setup file per scenario. Adapt it to your simulator.
 - **New example:** runway detection during landing, in `examples/RunwayDetection`. The full set of 900 scenarios is attached as `RunwayDetection_900_scenarios.zip`.
@@ -31,4 +32,3 @@ The packages may be unsigned, so your system can show a warning at the first sta
 - ODME creates scenarios, not images or sensor data.
 - The older plugin examples for the runway sign classifier need a complete export file. They do not run from the menu.
 - Automatic generation does not support models with multi-aspect nodes.
-- The bundled user manual still describes some of the hidden functions.

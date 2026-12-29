@@ -89,10 +89,10 @@ The packages may be unsigned, so your system can show a warning at the first sta
 
 ### Your first five minutes
 
-1. Choose **Domain Modelling > Open** and select the folder `examples/RunwayDetection` from this repository.
+1. Copy the folder `examples/RunwayDetection` from this repository, choose **Domain Modelling > Open** and select the copy.
 2. Look at the model in the graph, then click the **Validation** button in the toolbar.
 3. Open **Operational Scenarios > Operational Scenario Editor**. The traceability matrix shows how scenarios, requirements and behavior trees belong together.
-4. Open **Scenario Manager > Scenarios List** and click **Automatic Scenario Generation**. Set one sample per combination and choose **Resample** under **Advanced**. You get 225 scenarios, one for each valid combination.
+4. Switch to **Scenario Modelling** with the button at the bottom right. Open **Scenario Manager > Scenarios List** and click **Automatic Scenario Generation**. Set one sample per combination and choose **Resample** under **Advanced**. You get 225 scenarios, one for each valid combination.
 5. Click **Estimate Coverage** and look at the **Parameter Coverage Map** and **Pairwise Coverage**.
 
 The full manual is in ODME under **Help > User Manual**.
