@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<entity xmlns:vc="http://www.w3.org/2007/XMLSchema-versioning" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="RunwayDetectionOperation" xsi:noNamespaceSchemaLocation="ses.xsd">
+<aspect name="operationDec">
+<entity name="Ownship">
+<var default="5556.0" lower="5556" name="AlongTrackDistanceM" type="double" upper="5556"/>
+<var default="3.0" lower="3" name="VerticalPathAngleDeg" type="double" upper="3"/>
+<var default="0.0" lower="0" name="LateralPathAngleDeg" type="double" upper="0"/>
+<var default="0.0" lower="0" name="YawDeg" type="double" upper="0"/>
+<var default="-3.0" lower="-3" name="PitchDeg" type="double" upper="-3"/>
+<var default="0.0" lower="0" name="RollDeg" type="double" upper="0"/>
+<entity name="ILS_CAT_I"/>
+</entity>
+<entity name="Camera">
+<var default="1920" lower="1920" name="ImageWidthPx" type="int" upper="1920"/>
+<var default="1080" lower="1080" name="ImageHeightPx" type="int" upper="1080"/>
+<var default="40.0" lower="40" name="VerticalFovDeg" type="double" upper="40"/>
+<var default="0.0" lower="0" name="MountPitchDeg" type="double" upper="0"/>
+</entity>
+<entity name="Runway">
+<entity name="LFQQ_RWY26">
+<var default="LFQQ" lower="LFQQ" name="IcaoCode" type="string" upper="LFQQ"/>
+<var default="26" lower="26" name="RunwayDesignator" type="string" upper="26"/>
+<var default="50.56787222" lower="50.56787222" name="LandingThresholdLatDeg" type="double" upper="50.56787222"/>
+<var default="3.1181" lower="3.1181" name="LandingThresholdLonDeg" type="double" upper="3.1181"/>
+<var default="50.56288056" lower="50.56288056" name="OppositeThresholdLatDeg" type="double" upper="50.56288056"/>
+<var default="3.08301667" lower="3.08301667" name="OppositeThresholdLonDeg" type="double" upper="3.08301667"/>
+<var default="257.41" lower="257.41" name="LandingCourseTrueDeg" type="double" upper="257.41"/>
+<var default="2547.0" lower="2547" name="RunwayLengthM" type="double" upper="2547"/>
+<var default="45.0" lower="45" name="RunwayWidthM" type="double" upper="45"/>
+<var default="40.23" lower="40.23" name="SurfaceElevationM" type="double" upper="40.23"/>
+<var default="300.0" lower="300" name="ThresholdDisplacementM" type="double" upper="300"/>
+<var default="150.0" lower="150" name="AimPointInsideThresholdM" type="double" upper="150"/>
+<var default="0" lower="0" name="HasParallelRunway" type="int" upper="0"/>
+</entity>
+</entity>
+<entity name="Environment">
+<aspect name="environmentDec">
+<entity name="Lighting">
+<var default="10.0" lower="10" name="SunRelativeAzimuthDeg" type="double" upper="10"/>
+<entity name="Day_LightsOff">
+<var default="0.08" lower="0.08" name="SunElevationDeg" type="double" upper="0.08"/>
+<var default="0" lower="0" name="RunwayLightsOn" type="int" upper="0"/>
+</entity>
+</entity>
+<entity name="Sky">
+<var default="4000.0" lower="4000" name="CloudBaseFt" type="double" upper="4000"/>
+<entity name="Scattered_NoPrecip">
+<var default="4" lower="3" name="CloudCoverOkta" type="int" upper="4"/>
+<var default="0" lower="0" name="PrecipitationClass" type="int" upper="0"/>
+<var default="0" lower="0" name="LowCloudLayer" type="int" upper="0"/>
+</entity>
+</entity>
+<entity name="Visibility">
+<var default="10000.0" lower="10000" name="VisibilityM" type="double" upper="10000"/>
+</entity>
+</aspect>
+</entity>
+</aspect>
+</entity>

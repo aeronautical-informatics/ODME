@@ -1,0 +1,54 @@
+[
+ {
+  "scenario": {
+   "name": "InitScenario",
+   "risk": "",
+   "remarks": "Default initial scenario"
+  }
+ },
+ {
+  "scenario": {
+   "name": "OS1_StabilizedApproach_EDDM26R",
+   "risk": "Low",
+   "remarks": "Reference instance of OS-1: ILS CAT I approach in daylight and clear weather from 3 NM to the decision height. Initial configuration: Automatically generated specialization combination: approachTypeSpec=ILS_CAT_I; runwaySpec=EDDM_RWY26R; lightingSpec=Day_LightsOff; skySpec=Clear_NoPrecip Variable sample 1 of 1 via constrained Latin Hypercube sampling.",
+   "dataset": "Reference",
+   "seed": "1"
+  }
+ },
+ {
+  "scenario": {
+   "name": "OS2_CloudBreakOut_EDDS25",
+   "risk": "High",
+   "remarks": "Reference instance of OS-2: overcast at 600 ft with rain; the aircraft starts in cloud and breaks out (start outside C3 on purpose). Initial configuration: Automatically generated specialization combination: approachTypeSpec=ILS_CAT_I; runwaySpec=EDDS_RWY25; lightingSpec=Day_LightsOn; skySpec=Overcast_Rain Variable sample 1 of 1 via constrained Latin Hypercube sampling.",
+   "dataset": "Reference",
+   "seed": "1"
+  }
+ },
+ {
+  "scenario": {
+   "name": "OS3_GoAround_LSZH14",
+   "risk": "High",
+   "remarks": "Reference instance of OS-3: visibility drops to 600 m during the approach; go-around at the decision height if the runway is not visible. Initial configuration: Automatically generated specialization combination: approachTypeSpec=ILS_CAT_I; runwaySpec=LSZH_RWY14; lightingSpec=Day_LightsOff; skySpec=Overcast_NoPrecip Variable sample 1 of 1 via constrained Latin Hypercube sampling.",
+   "dataset": "Reference",
+   "seed": "1"
+  }
+ },
+ {
+  "scenario": {
+   "name": "OS4_DuskLightsOn_LFQQ26",
+   "risk": "Medium",
+   "remarks": "Reference instance of OS-4: sunset during the approach; the runway lights are switched on when the sun falls below 0 deg. Initial configuration: Automatically generated specialization combination: approachTypeSpec=ILS_CAT_I; runwaySpec=LFQQ_RWY26; lightingSpec=Day_LightsOff; skySpec=Scattered_NoPrecip Variable sample 1 of 1 via constrained Latin Hypercube sampling.",
+   "dataset": "Reference",
+   "seed": "1"
+  }
+ },
+ {
+  "scenario": {
+   "name": "OS5_ParallelRunway_EDDM26R",
+   "risk": "Medium",
+   "remarks": "Reference instance of OS-5: straight approach to 26R while 26L is also in view (C5: parallel runway). Initial configuration: Automatically generated specialization combination: approachTypeSpec=ILS_CAT_I; runwaySpec=EDDM_RWY26R; lightingSpec=Day_LightsOff; skySpec=Clear_NoPrecip Variable sample 1 of 1 via constrained Latin Hypercube sampling.",
+   "dataset": "Reference",
+   "seed": "1"
+  }
+ }
+]

@@ -297,3 +297,4 @@ Example projects live in `examples/` and can be copied to the working directory:
 | Example | Domain | Parameters | PES Combinations |
 |---------|--------|------------|------------------|
 | `RunwaySignClassifier` | Airborne ML sign detection (DAL C) | 43 (21 continuous) | 2,592 |
+| `RunwayDetection` | Runway detection during landing | 115 (19 with numeric ranges) | 225 |

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<start>
+<RunwayDetectionOperation>
+<operationDec>
+<Ownship>
+<ILS_CAT_I/>
+</Ownship>
+<Camera/>
+<Runway>
+<LSZH_RWY14/>
+</Runway>
+<Environment>
+<environmentDec>
+<Lighting>
+<Day_LightsOff/>
+</Lighting>
+<Sky>
+<Overcast_NoPrecip/>
+</Sky>
+<Visibility/>
+</environmentDec>
+</Environment>
+</operationDec>
+</RunwayDetectionOperation>
+</start>

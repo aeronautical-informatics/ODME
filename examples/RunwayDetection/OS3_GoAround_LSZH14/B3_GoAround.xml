@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- B3 Go-around (OS-3). Visibility starts to drop 30 s after the start; 600 m is reached before the decision height (61 s).
+     At the decision height a selector continues if the runway is visible, otherwise goAround.
+     ODME has no Condition leaf: conditions are written as Decorator conditions. -->
+<root main_tree_to_execute="B3_GoAround">
+  <BehaviourTree ID="B3_GoAround">
+    <Sequence>
+      <Parallel>
+        <Action name="descendOnGlidePath" Attributes="startDistanceM=5556;endHeightFt=200;speedKt=140;expectedLabel=runwayIfVisible"/>
+        <Decorator condition="ElapsedS &gt;= TriggerS">
+          <Action name="changeVisibility" Attributes="newVisibilityM=600;durationS=20;TriggerS=30"/>
+        </Decorator>
+      </Parallel>
+      <Decorator condition="HeightAboveRunwayFt &lt;= 200">
+        <Selector>
+          <Decorator condition="RunwayVisible = 1">
+            <Action name="descendOnGlidePath" Attributes="endDistanceM=148;speedKt=140;expectedLabel=runway"/>
+          </Decorator>
+          <Action name="goAround" Attributes="startHeightFt=200;climbAngleDeg=8;expectedLabel=runwayIfVisible"/>
+        </Selector>
+      </Decorator>
+    </Sequence>
+  </BehaviourTree>
+</root>

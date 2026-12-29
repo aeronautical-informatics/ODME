@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><entity xmlns:vc="http://www.w3.org/2007/XMLSchema-versioning" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="RunwayDetectionOperation" xsi:noNamespaceSchemaLocation="ses.xsd">
+<aspect name="operationDec">
+<entity name="Ownship">
+<var default="5556.0" lower="5556" name="AlongTrackDistanceM" type="double" upper="5556"/>
+<var default="3.0" lower="3" name="VerticalPathAngleDeg" type="double" upper="3"/>
+<var default="0.0" lower="0" name="LateralPathAngleDeg" type="double" upper="0"/>
+<var default="0.0" lower="0" name="YawDeg" type="double" upper="0"/>
+<var default="-3.0" lower="-3" name="PitchDeg" type="double" upper="-3"/>
+<var default="0.0" lower="0" name="RollDeg" type="double" upper="0"/>
+<entity name="ILS_CAT_I"/>
+</entity>
+<entity name="Camera">
+<var default="1920" lower="1920" name="ImageWidthPx" type="int" upper="1920"/>
+<var default="1080" lower="1080" name="ImageHeightPx" type="int" upper="1080"/>
+<var default="40.0" lower="40" name="VerticalFovDeg" type="double" upper="40"/>
+<var default="0.0" lower="0" name="MountPitchDeg" type="double" upper="0"/>
+</entity>
+<entity name="Runway">
+<entity name="LSZH_RWY14">
+<var default="LSZH" lower="LSZH" name="IcaoCode" type="string" upper="LSZH"/>
+<var default="14" lower="14" name="RunwayDesignator" type="string" upper="14"/>
+<var default="47.48216667" lower="47.48216667" name="LandingThresholdLatDeg" type="double" upper="47.48216667"/>
+<var default="8.536" lower="8.536" name="LandingThresholdLonDeg" type="double" upper="8.536"/>
+<var default="47.46133333" lower="47.46133333" name="OppositeThresholdLatDeg" type="double" upper="47.46133333"/>
+<var default="8.5645" lower="8.5645" name="OppositeThresholdLonDeg" type="double" upper="8.5645"/>
+<var default="137.23" lower="137.23" name="LandingCourseTrueDeg" type="double" upper="137.23"/>
+<var default="3155.0" lower="3155" name="RunwayLengthM" type="double" upper="3155"/>
+<var default="60.0" lower="60" name="RunwayWidthM" type="double" upper="60"/>
+<var default="427.33" lower="427.33" name="SurfaceElevationM" type="double" upper="427.33"/>
+<var default="150.0" lower="150" name="ThresholdDisplacementM" type="double" upper="150"/>
+<var default="150.0" lower="150" name="AimPointInsideThresholdM" type="double" upper="150"/>
+<var default="0" lower="0" name="HasParallelRunway" type="int" upper="0"/>
+</entity>
+</entity>
+<entity name="Environment">
+<aspect name="environmentDec">
+<entity name="Lighting">
+<var default="90.0" lower="90" name="SunRelativeAzimuthDeg" type="double" upper="90"/>
+<entity name="Day_LightsOff">
+<var default="15.0" lower="15" name="SunElevationDeg" type="double" upper="15"/>
+<var default="0" lower="0" name="RunwayLightsOn" type="int" upper="0"/>
+</entity>
+</entity>
+<entity name="Sky">
+<var default="1500.0" lower="1500" name="CloudBaseFt" type="double" upper="1500"/>
+<entity name="Overcast_NoPrecip">
+<var default="8" lower="8" name="CloudCoverOkta" type="int" upper="8"/>
+<var default="0" lower="0" name="PrecipitationClass" type="int" upper="0"/>
+<var default="1" lower="1" name="LowCloudLayer" type="int" upper="1"/>
+</entity>
+</entity>
+<entity name="Visibility">
+<var default="8000.0" lower="8000" name="VisibilityM" type="double" upper="8000"/>
+</entity>
+</aspect>
+</entity>
+</aspect>
+<behaviour name="B3_GoAround"><root main_tree_to_execute="B3_GoAround">
+  <BehaviourTree ID="B3_GoAround">
+    <Sequence>
+      <Parallel>
+        <Action Attributes="startDistanceM=5556;endHeightFt=200;speedKt=140;expectedLabel=runwayIfVisible" name="descendOnGlidePath"/>
+        <Decorator condition="ElapsedS &gt;= TriggerS">
+          <Action Attributes="newVisibilityM=600;durationS=20;TriggerS=30" name="changeVisibility"/>
+        </Decorator>
+      </Parallel>
+      <Decorator condition="HeightAboveRunwayFt &lt;= 200">
+        <Selector>
+          <Decorator condition="RunwayVisible = 1">
+            <Action Attributes="endDistanceM=148;speedKt=140;expectedLabel=runway" name="descendOnGlidePath"/>
+          </Decorator>
+          <Action Attributes="startHeightFt=200;climbAngleDeg=8;expectedLabel=runwayIfVisible" name="goAround"/>
+        </Selector>
+      </Decorator>
+    </Sequence>
+  </BehaviourTree>
+</root></behaviour><operationalScenario category="Off-nominal" id="OS-3" risk="High" status="Draft"><name>Go-around</name><description>The visibility drops during the approach. At the decision height the runway is not visible and the crew goes around.</description><purpose>No false detection when fog hides the runway.</purpose><startConditions><condition basis="Given" name="Distance" parameter="RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM" value="5,556 m (3 NM)"/><condition basis="Given" name="Runway" parameter="RunwayDetectionOperation/operationDec/Runway/runwaySpec" value="LFQQ 26 or LSZH 14"/><condition basis="Given" name="Light" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec" value="Day, or twilight with lights on"/><condition basis="Given" name="Sky" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/skySpec" value="Overcast, or broken with rain"/><condition basis="Given" name="Cloud base" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/CloudBaseFt" value="1,300–3,000 ft"/><condition basis="Given" name="Visibility" parameter="RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM" value="6,000–10,000 m"/></startConditions><events><event number="1"><trigger>Start</trigger><action>Descend on the glide path</action><expectedOutput>Runway while visible</expectedOutput></event><event number="2"><trigger>30 s after start</trigger><action>Visibility drops to 600 m within 20 s</action><expectedOutput>Not visible</expectedOutput></event><event number="3"><trigger>Height ≤ 200 ft, runway not visible</trigger><action>Go around</action><expectedOutput>Not visible</expectedOutput></event></events><behaviorTree name="B3_GoAround"/><requirementRef id="R2"/><requirementRef id="R3"/></operationalScenario><requirement id="R2" status="Draft" type="Functional" verification="Test"><name>Report "not visible"</name><text>The function shall report "not visible" while the runway cannot be seen, and shall detect it again after it becomes visible.</text><criterion>Detected at the latest in the 2nd image after the runway becomes visible.</criterion><rationale>The crew must know when the cross-check is not available, and when it is back.</rationale><scenarioRef id="OS-3"/></requirement><requirement id="R3" status="Draft" type="Functional" verification="Test"><name>No false detection at the decision height</name><text>The function shall not report a runway at or below the decision height when the runway is not visible.</text><criterion>No detection in images labelled "not visible", from the decision height onwards.</criterion><rationale>A false runway in fog could support a wrong decision to land.</rationale><scenarioRef id="OS-3"/></requirement></entity>

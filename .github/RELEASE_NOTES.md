@@ -1,37 +1,34 @@
-## ODME — coverage maps and workflow improvements
+## ODME: operational scenarios, allocation to data sets, pairwise coverage and traceability
 
-This release includes the current desktop application, with:
+### New
 
-- Parameter Coverage Map: view all numeric parameters together using shared
-  bandwidth and adequacy settings, or inspect individual parameters with advanced
-  kernels, custom regions, scores and CSV/SVG exports.
-- Automatic and Cartesian scenario generation from specialization choices.
-- Behaviour graph and behaviour-tree XML loading, export/merge improvements and
-  clearer behaviour rendering and scenario selection.
-- Background project loading and YAML export of edited ODD values.
-- Updated README, coverage help and bundled manual.
+- **Operational Scenario Editor:** operational scenarios and requirements, linked to each other and to behavior trees.
+- **Traceability:** matrix (CSV export) and seven trace checks (XML export).
+- **Scenario generation:** sliced Latin hypercube sampling with constraint repair, a recorded seed, and the choice to skip or resample a combination.
+- **Allocation to data sets:** allocate each scenario to a data set by selection, seed or rule. The Dataset Report runs six checks.
+- **Pairwise coverage:** gaps and unreachable cells for every pair of parameters. A pair can be excluded with a written reason.
+- **Scenario coverage per data set,** with bucket widths saved in the project.
+- **New coverage map:** one cell per bucket, red if empty, shaded from yellow to green if covered.
+- **Schema validation** of models and generated scenarios (XSD 1.1).
+- **YAML export** with constraints, alternatives and behaviors.
+- **From scenarios to a simulator:** the Python script `odme-python/examples/scenario_setups.py` writes one setup file per scenario. Adapt it to your simulator.
+- **New example:** runway detection during landing, in `examples/RunwayDetection`. The full set of 900 scenarios is attached as `RunwayDetection_900_scenarios.zip`.
+
+### Hidden
+
+Some older functions are no longer shown in the menus: import from Cameo, Cartesian generation, scenarios from CSV, Generate Samples, Execution and Feedback Loop.
 
 ### Download and run
 
-Windows: extract the Windows ZIP and run `ODME/ODME.exe`. Keep the entire folder
-together; it includes the Java runtime. Save your projects before replacing an
-older application folder.
+**Windows:** extract the Windows ZIP and run `ODME/ODME.exe`. Keep the whole folder together; it includes Java. Save your projects before you replace an older application folder.
 
-Linux and macOS: use the platform archives or installers attached below.
-Assets may be unsigned when signing credentials are not configured.
+**Linux and macOS:** use the packages attached below.
 
-### Coverage quick start
+The packages may be unsigned, so your system can show a warning at the first start.
 
-Open a project with saved scenarios, then **Scenario Manager > Scenarios List >
-Estimate Coverage > Parameter Coverage Map > All parameters**. Keep the defaults
-and click **Calculate all parameters**. The **?** buttons explain the settings.
+### Known limits
 
-Coverage maps measure numeric parameter-wise marginal support. Categorical
-coverage, conditional/invalid-range exclusion, saved map configurations and
-explicit dataset partition/version selection are not implemented.
-
-### Validation
-
-Local validation ran 588 tests with Python configured: 587 passed. The remaining
-`ConstraintEvaluatorTest.evaluate_plainBooleanExpression_returnsTrue` failure was
-also reproduced on the prior upstream baseline `51feee31`.
+- ODME creates scenarios, not images or sensor data.
+- The older plugin examples for the runway sign classifier need a complete export file. They do not run from the menu.
+- Automatic generation does not support models with multi-aspect nodes.
+- The bundled user manual still describes some of the hidden functions.

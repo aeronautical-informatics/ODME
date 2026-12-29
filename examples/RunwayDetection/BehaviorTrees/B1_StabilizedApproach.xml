@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- B1 Stabilized approach (OS-1). Day, clear or few clouds. Descend on the glide path from 3 NM to the decision height. -->
+<root main_tree_to_execute="B1_StabilizedApproach">
+  <BehaviourTree ID="B1_StabilizedApproach">
+    <Sequence>
+      <Action name="descendOnGlidePath" Attributes="startDistanceM=5556;endHeightFt=200;speedKt=140;expectedLabel=runway"/>
+    </Sequence>
+  </BehaviourTree>
+</root>

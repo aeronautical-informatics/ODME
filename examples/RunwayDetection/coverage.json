@@ -1,0 +1,61 @@
+{
+  "bucketWidths" : {
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/SunRelativeAzimuthDeg" : {
+      "binSize" : "15",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec/Day_LightsOff/SunElevationDeg" : {
+      "binSize" : "5",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec/Day_LightsOn/SunElevationDeg" : {
+      "binSize" : "5",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec/Night_LightsOn/SunElevationDeg" : {
+      "binSize" : "6",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec/Twilight_LightsOff/SunElevationDeg" : {
+      "binSize" : "1",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Lighting/lightingSpec/Twilight_LightsOn/SunElevationDeg" : {
+      "binSize" : "1",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Sky/CloudBaseFt" : {
+      "binSize" : "200",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Environment/environmentDec/Visibility/VisibilityM" : {
+      "binSize" : "500",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Ownship/AlongTrackDistanceM" : {
+      "binSize" : "100",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Ownship/VerticalPathAngleDeg" : {
+      "binSize" : "0.1",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Ownship/LateralPathAngleDeg" : {
+      "binSize" : "0.5",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Ownship/YawDeg" : {
+      "binSize" : "1",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Ownship/PitchDeg" : {
+      "binSize" : "1",
+      "customBins" : ""
+    },
+    "RunwayDetectionOperation/operationDec/Ownship/RollDeg" : {
+      "binSize" : "1",
+      "customBins" : ""
+    }
+  },
+  "excludedPairs" : [ ]
+}

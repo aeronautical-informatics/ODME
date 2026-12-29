@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- B5 Parallel runway in view (OS-5). Only for runways with a parallel runway (C5: HasParallelRunway = 1; used with EDDM 26R).
+     Straight approach to the planned runway while the parallel runway is also in the picture.
+     Both runways are labelled when visible; the expected output is the runway the aircraft is aligned with. -->
+<root main_tree_to_execute="B5_ParallelRunway">
+  <BehaviourTree ID="B5_ParallelRunway">
+    <Sequence>
+      <Decorator condition="HasParallelRunway = 1">
+        <Action name="descendOnGlidePath" Attributes="startDistanceM=5556;endHeightFt=200;speedKt=140;expectedLabel=alignedRunway"/>
+      </Decorator>
+    </Sequence>
+  </BehaviourTree>
+</root>

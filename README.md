@@ -1,394 +1,142 @@
-# Operational Design Domain Modeling Environment (ODME)
+# ODME: Operational Domain Modeling Environment
 
-## Overview
+**Model the operational domain of an AI-based system, generate scenarios from it, and show how well these scenarios cover it.**
 
-The **Operational Design Domain Modeling Environment (ODME)** is a desktop application for authoring, validating, and managing **Operational Design Domain (ODD)** models for AI-based systems in safety-critical domains, with a strong focus on aviation use cases.
+ODME is a free desktop application for engineers and researchers who build AI-based systems for safety-critical use, with a focus on aviation. You describe the operating conditions once, in one model. ODME generates scenarios from this model. You allocate them to data sets such as training and test, and ODME measures how well they cover the model.
 
-ODME uses the **System Entity Structure (SES)** formalism to model the operational conditions under which an AI or ML system is intended to function. From a single SES model, users can derive **Pruned Entity Structures (PES)** for concrete scenarios, attach variables and constraints, define behavior information, generate ODD views, and create scenario samples for downstream analysis.
+ODME works with **scenarios**: descriptions of the conditions, not images or sensor data. A Python script turns them into input files for your simulator, and the simulator creates the data.
 
-The current codebase contains:
+![Parameter coverage map: each row is one parameter of the operational design domain](docs/images/coverage_map.png)
 
-- a Swing desktop editor for domain and scenario modelling
-- a behavior modelling editor for scenario-linked behaviors
-- an ODD manager and sampling workflow
-- structural coverage estimation and parameter coverage heat maps
-- execution and Python plugin support
-- native packaging scripts for Windows, Linux, and macOS
+*Coverage map of the 360 scenarios allocated to training, for runway detection. Each row is one parameter, each cell one bucket. Red: empty bucket. Yellow to green: few to many scenarios nearby.*
 
-## Table of Contents
+## What you can do with ODME
 
-- [Overview](#overview)
-- [What ODME Currently Supports](#what-odme-currently-supports)
-- [Application Modes and Menus](#application-modes-and-menus)
-- [Scenario Generation and Coverage](#scenario-generation-and-coverage)
-- [Getting Started](#getting-started)
-- [Run ODME on Windows](#run-odme-on-windows)
-- [Run ODME from Git Bash](#run-odme-from-git-bash)
-- [Run Tests](#run-tests)
-- [Example Project: Runway Sign Classifier](#example-project-runway-sign-classifier)
-- [Architecture](#architecture)
-- [Contributing](#contributing)
-- [License](#license)
+| Step | What ODME offers |
+|---|---|
+| **1. Describe** | Operational scenarios and requirements with an editor, linked to each other |
+| **2. Model** | The operational domain and the operational design domain (ODD) as a System Entity Structure (SES), with variables, ranges, constraints and behaviors |
+| **3. Generate** | Scenarios for every valid combination, sampled with constrained Latin hypercube sampling and a recorded seed |
+| **4. Allocate** | You allocate each scenario to a data set, for example training, validation or test. A report checks for overlaps and held-out elements |
+| **5. Measure** | Structural, parameter and pairwise coverage of the scenarios, in total or for each data set, before you create any data |
+| **6. Trace** | From operational scenario and requirement to behavior tree and generated scenario, with automatic checks |
+| **7. Hand over** | A Python script turns the scenarios into input files for your simulator. The simulator creates the images or sensor data |
 
-## What ODME Currently Supports
+### Scenario coverage at a glance
 
-| Area | Current functionality |
-|------|------------------------|
-| **Domain Modelling** | SES tree construction with synchronized graph view, node editing, variables, constraints, behaviors, distributions, XML/XSD generation; background project loading |
-| **Scenario Modelling** | Save and open scenarios, import CSV rows, generate specialization combinations with constrained LHS or Cartesian variable sampling |
-| **Coverage Estimation** | Pruning-option and numeric-bin coverage reports; all-parameter heat-map overview; advanced single-parameter regions, metrics and exports |
-| **Behavior Modelling** | Sync scenarios containing behavior metadata; edit behavior graphs, conditions and attributes; open saved graph or behavior-tree XML; export and merge behavior XML |
-| **Operation Design Domain** | Generate OD view, manage ODD data and export edited table values to YAML |
-| **Sampling** | YAML-driven constrained sampling, Latin Hypercube Sampling, CSV export |
-| **Execution** | Execution window for XML, YAML, and Python-oriented workflows |
-| **Python Plugin Support** | Run a Python script against the current project session; requires an available Python interpreter |
-| **Import From Cameo** | External model import flow |
-| **Help System** | Bundled user manual and coverage-map `?` help buttons |
+Choose all scenarios or only those allocated to one data set.
 
-## Application Modes and Menus
+![Coverage report: options, parameter buckets and pairs covered by the scenarios for training](docs/images/coverage_report.png)
 
-The top-level menus in the current application are the clearest way to understand what ODME does. The README below mirrors the actual menu structure in the code.
+### Pairwise coverage that respects your constraints
 
-### File
+ODME counts which combinations of two parameters occur in your scenarios. Combinations for which no valid scenario was found are marked as unreachable, so they don't count as gaps. You can also exclude a pair, but only with a written reason, which appears in the report.
 
-- `Save`: saves the current project and generated artifacts
-- `Save As`: saves the project under a new project name
-- `Save as PNG`: exports the current graph canvas as an image
-- `Exit`: closes the application
+![Pairwise coverage: green cells are covered, red cells are gaps, hatched cells are unreachable](docs/images/pairwise_coverage.png)
 
-### Domain Modelling
+### Traceability at a glance
 
-This is the main authoring mode for the SES model.
+![Traceability matrix: operational scenarios, requirements, behavior trees and number of scenarios](docs/images/traceability_matrix.png)
 
-- `New Project`: create a new ODME project
-- `Open`: open an existing project folder
-- `Import Template`: import a template project
-- `Save as Template`: export the current model as a template
-- `Import From Cameo`: start the Cameo import workflow
+### Operational scenarios as a starting point
 
-Typical work in this mode includes:
+![Operational Scenario Editor](docs/images/operational_scenarios.png)
 
-- building the SES structure in the graph and tree views
-- adding entity variables
-- adding and deleting behaviors on entity nodes
-- editing constraints and metadata
-- saving project XML and graph artifacts
+### From scenarios to data
 
-Project opening loads and decodes data in the background, then applies it to the
-editor. The tree initially expands its root; expand deeper branches as needed.
+ODME does not create images or sensor data itself. It hands the scenarios over to a simulator:
 
-### Scenario Modelling
+1. In ODME, choose **Tools > Run Python Plugin...** and select [`scenario_setups.py`](odme-python/examples/scenario_setups.py) from this repository. You need Python 3.10 or newer.
+2. The script writes one setup file (JSON) per scenario, with all parameter values and the data set the scenario is allocated to. It also writes a table of all scenarios.
+3. Adapt the function `convert` in the script to your simulator, for example to turn a sun position into a date and time.
+4. Run the simulator with these files. Store the scenario name with every image or recording, so that you can trace it back.
 
-This menu is used for scenario creation from the currently open domain model.
+The files do not depend on a certain simulator.
 
-- `Save Scenario`: create or save a scenario entry
-- `Generate Scenario -> From CSV`: create scenario files from CSV rows
+## Features in detail
 
-### Behavior Modelling
+| Area | Functions |
+|---|---|
+| **Operational scenarios** | Editor for scenarios and requirements; only the essential fields are mandatory; traceability matrix (CSV export); seven trace checks (XML export) |
+| **Domain model** | SES as graph and tree; variables, constraints and behaviors; templates |
+| **Schema validation** | Checks the model and all generated scenarios against the ODME schema (XSD 1.1) |
+| **ODD** | ODD Manager; YAML export with ranges, constraints, alternatives and behaviors |
+| **Scenario generation** | Sliced Latin hypercube sampling with constraint repair; seed; skip or resample if no valid sample is found |
+| **Allocation to data sets** | Allocate scenarios by selection, seed or rule; Dataset Report with six checks (XML export) |
+| **Coverage** | Coverage estimate, parameter coverage map, pairwise coverage, comparison between data sets |
+| **Behavior** | Behavior editor; behavior trees linked to operational scenarios; export and merge of XML |
+| **Connection to simulators** | Python scripts that run on the open project and write input files for a simulator |
 
-This menu opens the separate behavior editor flow.
+Constraints use a subset of XPath 2.0, see [CONSTRAINT_LANGUAGE.md](CONSTRAINT_LANGUAGE.md). Example: `if (@sun > @max_sun) then false() else true()`.
 
-- `Sync Behaviour`: open the scenario-linked behavior workflow
+### What ODME does not do
 
-From there, the current code supports:
+- ODME creates scenarios, not images or sensor data. For those you need a simulator.
+- Coverage shows how well the scenarios fill the modelled domain. It does not show that the model is complete, or that the data represent real operation.
+- Schema validation checks the structure of a file, not whether the ODD is correct.
+- Automatic generation does not support models with multi-aspect nodes.
 
-- selecting behavior leaves from the left tree
-- placing them into the behavior graph
-- adding selector, sequence, parallel, and decorator nodes
-- editing decorator conditions
-- attaching behavior attributes to behavior entities
-- saving and exporting behavior graph data
-- `Open Graph`: load a saved mXGraph XML graph or an exported `BehaviourTree` XML file
-- `Merge`: combine exported behavior XML with scenario XML
+## Get started
 
-The Sync Behaviour list includes scenarios with non-blank behavior metadata;
-an empty behavior sidecar alone does not make a scenario eligible.
+### Download
 
-### Operation Design Domain
+Get the latest version from the [Releases page](https://github.com/aeronautical-informatics/ODME/releases).
 
-This menu contains the ODD-specific workflow.
+- **Windows:** extract the ZIP and start `ODME.exe`. Java is included. Keep the whole folder together.
+- **Linux and macOS:** use the packages attached to the release.
 
-- `Generate OD`: generate the current OD view from the model
-- `ODD Manager`: inspect and manage ODD data, ranges, and exports
+The packages may be unsigned, so your system can show a warning at the first start.
 
-### Scenario Manager
+### Your first five minutes
 
-This menu groups downstream scenario tools.
+1. Choose **Domain Modelling > Open** and select the folder `examples/RunwayDetection` from this repository.
+2. Look at the model in the graph, then click the **Validation** button in the toolbar.
+3. Open **Operational Scenarios > Operational Scenario Editor**. The traceability matrix shows how scenarios, requirements and behavior trees belong together.
+4. Open **Scenario Manager > Scenarios List** and click **Automatic Scenario Generation**. Set one sample per combination and choose **Resample** under **Advanced**. You get 225 scenarios, one for each valid combination.
+5. Click **Estimate Coverage** and look at the **Parameter Coverage Map** and **Pairwise Coverage**.
 
-- `Scenarios List`: open saved scenarios
-- `Execution`: open the execution window
-- `Feedback Loop`: reserved scenario workflow entry point
-- `Generate Samples`: open the constrained sample generation panel
+The full manual is in ODME under **Help > User Manual**.
 
-Some scenario-related actions stay disabled until a project is open.
-The Scenario List toolbar provides **Automatic Scenario Generation**, **Cartesian
-Scenario Generation**, **Estimate Coverage**, deletion actions and refresh.
+## Example: runway detection
 
-### Tools
+The example models the operating conditions of a camera-based system that detects the runway during landing: five runways, distance, attitude, weather, light and sun position. It contains five operational scenarios, five requirements and five behavior trees. The screenshots on this page show this model with the full set of 900 scenarios, which you can download from the [Releases page](https://github.com/aeronautical-informatics/ODME/releases). Read more in [examples/RunwayDetection](examples/RunwayDetection/README.md).
 
-- `Run Python Plugin...`: run a Python script with access to the current project session
+It is a research example. Do not use it for operational purposes.
 
-### Help
+## Build from source
 
-- `User Manual`: open the bundled ODME user manual
-- `About`: open the about dialog
-
-## Scenario Generation and Coverage
-
-### Generate scenarios
-
-Open **Scenario Manager > Scenarios List** after opening a domain project.
-
-- **Automatic Scenario Generation** enumerates specialization choices and samples
-  variable values using constrained Latin Hypercube Sampling. Configure the
-  scenario prefix and variable samples per structural combination.
-- **Cartesian Scenario Generation** combines specialization choices with Cartesian
-  variable levels. Configure the prefix and levels per sampled variable.
-- **Scenario Modelling > Generate Scenario > From CSV** imports sampled CSV rows
-  into scenario files.
-- **Scenario Manager > Generate Samples** opens the separate YAML-driven,
-  constraint-aware sampling panel and exports CSV samples.
-
-Automatic and Cartesian generation currently support specialization pruning and
-reject models containing multi-aspect nodes. Cartesian generation can produce
-large sets as the number of variables and levels grows.
-
-### Estimate coverage
-
-In **Scenarios List**, click **Estimate Coverage**. At least one saved/generated
-scenario is required. The configuration window contains:
-
-- **Coverage Estimate**: configure uniform numeric bins using Bin Size or override
-  them with Custom Bins, such as `0-2;2-8;8-10`. The bottom **Calculate Coverage**
-  button opens the pruning, parameter-bin and combined coverage report.
-- **Parameter Coverage Map**: inspect local sample support across numeric ranges.
-  Use the calculation buttons inside this tab to calculate heat maps.
-
-### View all parameters together
-
-Choose **Parameter Coverage Map > All parameters**, keep the defaults and click
-**Calculate all parameters**. Each numeric parameter appears as a heat strip with
-its range, geometric coverage score, sample count and excluded sample count.
-
-Only two settings are needed:
-
-| Setting | Meaning | Default |
-|---------|---------|---------|
-| **Bandwidth (% of each parameter range)** | Distance over which a sample contributes heat on either side of its value. For a range of 0–10, 5% means 0.5 units. | 5% |
-| **Adequacy target** | Combined local sample support required for full green. Higher values require more nearby support. | 1 |
-
-The overview uses a triangular kernel, five equal regions, geometric weighting
-and a cold threshold of 0.25. Triangular support is strongest at a sample value
-and fades to zero one bandwidth away. Red indicates low support, yellow
-intermediate support and green adequate support. All rows use the same 0–1 scale.
-Choose bandwidth and adequacy using the operational similarity and evidence
-requirements of your application; the defaults are starting points.
-
-### Inspect a parameter in detail
-
-Open **Advanced: single parameter** for custom edges, triangular/Gaussian/binary
-kernels, bandwidth in parameter units, adequacy, cold threshold and geometric,
-equal-region or priority scoring. Priority weights must sum to 1. Click
-**Calculate map** beside the **?** help button after changing settings.
-
-Custom region edges must be strictly increasing and span the declared range.
-For `0, 1, 3, 8, 9, 10`, the 3–8 interval is displayed five times wider than
-0–1. Changing region widths does not automatically change bandwidth.
-
-Select a region for mean/minimum coverage, cold fraction and contributing
-scenario IDs. Toggle sample markers or the classified display, export region
-metrics as **CSV**, export a figure as **SVG**, or **Copy cold-region constraints**
-as text for a later sampling workflow. Copying does not execute generation.
-
-Coverage maps read the current project's saved scenario set through the existing
-coverage adapter. They measure parameter-wise marginal support; they do not
-establish joint coverage of parameter combinations. Categorical/Boolean maps,
-invalid-range exclusion, conditional activation, saved map configurations and
-explicit dataset partition/version selectors are not implemented. See
-[COVERAGE_MAP.md](COVERAGE_MAP.md) for details and validation notes.
-
-## Getting Started
-
-### Prerequisites
-
-- **Java 17 or newer**
-- **Maven 3.8 or newer**
-
-If you want to build a native desktop app image:
-
-- use a full JDK that includes `jpackage`
-
-### Recommended first run
-
-If you simply want to try the editor:
-
-1. clone the repository
-2. build the project
-3. launch the JAR or the packaged app
-4. open the bundled example project `examples/RunwaySignClassifier`
-5. review `Help -> User Manual`
-
-Clone command:
+You need **Java 17 or newer** and **Maven 3.8 or newer**.
 
 ```bash
 git clone https://github.com/aeronautical-informatics/ODME.git
 cd ODME
-```
-
-## Run ODME on Windows
-
-There are two common ways to run ODME on Windows.
-
-### Option 1: Run from source as a JAR
-
-From PowerShell:
-
-```powershell
-cd C:\path\to\ODME
-$env:MAVEN_OPTS='-Dmaven.repo.local=C:\path\to\ODME\build\.m2\repository -Dmaven.user.home=C:\path\to\ODME\build\.m2'
-mvn clean package -DskipTests
-java -jar .\target\SESEditor-2.0.0-SNAPSHOT.jar
-```
-
-What this does:
-
-- downloads dependencies
-- builds the shaded application JAR
-- launches the desktop application directly
-
-### Option 2: Build the Windows app image
-
-From PowerShell:
-
-```powershell
-cd C:\path\to\ODME
-powershell -ExecutionPolicy Bypass -File .\launcher\build-windows-exe.ps1
-```
-
-This creates:
-
-- `dist\ODME\ODME.exe`
-
-Then run:
-
-```powershell
-.\dist\ODME\ODME.exe
-```
-
-Notes:
-
-- the `dist` folder does **not** exist until you build the native app image
-- keep the full `dist\ODME` folder together when launching the packaged app
-- the bundle includes a Java runtime; a separate Java installation is needed for
-  source builds, but not to run the packaged executable
-- close the packaged ODME before rebuilding it: Windows locks application files
-  while they are in use
-
-## Run ODME from Git Bash
-
-If you use Git Bash on Windows, the easiest source-based launch is:
-
-```bash
-cd /c/path/to/ODME
-export MAVEN_OPTS="-Dmaven.repo.local=$PWD/build/.m2/repository -Dmaven.user.home=$PWD/build/.m2"
 mvn clean package -DskipTests
 java -jar target/SESEditor-2.0.0-SNAPSHOT.jar
 ```
 
-If Git Bash does not find Maven on your PATH, try:
+To build the Windows application with its own Java runtime, use a full JDK that includes `jpackage`:
 
-```bash
-mvn.cmd clean package -DskipTests
+```powershell
+powershell -ExecutionPolicy Bypass -File .\launcher\build-windows-exe.ps1
 ```
 
-If you want the native Windows app from Git Bash, call the PowerShell packager:
+The result is `dist\ODME\ODME.exe`. For Linux and macOS see [launcher/README-packaging.md](launcher/README-packaging.md).
 
-```bash
-cd /c/path/to/ODME
-powershell.exe -ExecutionPolicy Bypass -File ./launcher/build-windows-exe.ps1
-./dist/ODME/ODME.exe
-```
+Run the tests with `mvn test`. The Python plugin tests need Python; set `ODME_PYTHON` to the interpreter if it is not found.
 
-## Run Tests
+## Documentation
 
-Standard test run:
-
-```bash
-mvn test
-```
-
-Useful additional checks:
-
-```bash
-mvn jacoco:report
-mvn spotbugs:check
-mvn checkstyle:check
-```
-
-Notes:
-
-- `mvn test` runs unit tests and produces JaCoCo data
-- `mvn jacoco:report` writes the HTML report to `target/site/jacoco/`
-- SpotBugs and Checkstyle are configured in the current Maven build
-- Python plugin tests require Python. Set `ODME_PYTHON` to the full interpreter
-  path if `python3` or `python` is unavailable on PATH.
-- Validation on 2026-10-23 ran 588 tests with Python configured: 587 passed and
-  `ConstraintEvaluatorTest.evaluate_plainBooleanExpression_returnsTrue` failed.
-  That failure was also reproduced on upstream revision `51feee31`; see
-  [COVERAGE_MAP.md](COVERAGE_MAP.md). This is a recorded validation result, not a
-  claim that every checkout or environment has the same test outcome.
-
-## Example Project: Runway Sign Classifier
-
-ODME ships with a complete example based on:
-
-> K. Dmitriev et al., "Runway Sign Classifier: A DAL C Certifiable Machine Learning System,"  
-> *IEEE/AIAA 42nd DASC*, Barcelona, 2023.
-
-The example models operating conditions for a ground-based runway-sign classifier
-using a vehicle-mounted camera, including airport, weather, lighting, sign and
-sensor conditions. Refer to the example's own README for its model structure,
-parameter ranges and structural combination counts.
-
-To open it after launching ODME:
-
-1. choose `Domain Modelling -> Open`
-2. select the folder `examples/RunwaySignClassifier`
-3. inspect the graph, variables, scenarios, and ODD workflow
-
-For the example-specific details, see [examples/RunwaySignClassifier/README.md](examples/RunwaySignClassifier/README.md).
-
-## Architecture
-
-ODME follows a mixed architecture:
-
-- a modernized domain and application layer for testable core logic
-- a legacy Swing and mxGraph-based desktop UI for interactive editing
-- dedicated sampling, export, execution, and plugin flows layered around the editor
-
-At a high level:
-
-```text
-odme/
-|-- domain/        core SES, scenario, validation, transformation, coverage
-|-- application/   project services and plugin runner support
-|-- sampling/      constrained sampling and CSV generation pipeline
-|-- odmeeditor/    Swing desktop application and windows
-|-- jtreetograph/  graph and tree synchronization logic
-|-- behaviour/     behavior modelling editor support
-```
-
-Additional project documentation:
-
-- [ARCHITECTURE.md](ARCHITECTURE.md)
-- [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)
-- [launcher/README-packaging.md](launcher/README-packaging.md)
-- [COVERAGE_MAP.md](COVERAGE_MAP.md)
+- [CONSTRAINT_LANGUAGE.md](CONSTRAINT_LANGUAGE.md): how to write constraints
+- [COVERAGE_MAP.md](COVERAGE_MAP.md): the parameter coverage map
+- [ARCHITECTURE.md](ARCHITECTURE.md) and [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md): structure of the code
+- [CHANGELOG.md](CHANGELOG.md): what changed
 
 ## Contributing
 
-Contributions are welcome. Please see [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution guidelines.
+Ideas, bug reports and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
 
-ODME is released under the **MIT License**.
+The ODME source code is released under the [MIT License](LICENSE).
+
+ODME uses [mXparser](https://mathparser.org/mxparser-license/) to evaluate constraints. mXparser has its own license, which separates non-commercial and commercial use. If you want to use ODME commercially, please check the mXparser license first.
